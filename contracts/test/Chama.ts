@@ -1,0 +1,359 @@
+import { expect } from "chai";
+import { ethers, fhevm } from "hardhat";
+import { FhevmType } from "@fhevm/hardhat-plugin";
+import { HardhatEthersSigner } from "@nomicfoundation/hardhat-ethers/signers";
+import {
+  Chama,
+  Chama__factory,
+  ChamaCash,
+  ChamaCash__factory,
+} from "../types";
+
+const CONTRIBUTION: bigint = 50_000_000n; // 50 CHAMA (6 decimals)
+const CYCLE_PERIOD: number = 7 * 24 * 3600; // 1 week
+const MEMBER_LIMIT = 5;
+const FAR_FUTURE = Math.floor(Date.now() / 1000) + 100 * 365 * 24 * 3600;
+
+enum GroupState {
+  Recruiting = 0,
+  Active = 1,
+  Complete = 2,
+}
+
+async function deployFixture() {
+  const [deployer, alice, bob, carol, dan, eve, frank] = await ethers.getSigners();
+
+  const cashFactory = (await ethers.getContractFactory(
+    "ChamaCash"
+  )) as ChamaCash__factory;
+  const cash = (await cashFactory.deploy(deployer.address)) as ChamaCash;
+  const cashAddress = await cash.getAddress();
+
+  const chamaFactory = (await ethers.getContractFactory(
+    "Chama"
+  )) as Chama__factory;
+  const chama = (await chamaFactory.deploy(cashAddress)) as Chama;
+  const chamaAddress = await chama.getAddress();
+
+  return {
+    chama,
+    chamaAddress,
+    cash,
+    cashAddress,
+    deployer,
+    alice,
+    bob,
+    carol,
+    dan,
+    eve,
+    frank,
+  };
+}
+
+async function fundAndAuthorize(
+  cash: ChamaCash,
+  chamaAddress: string,
+  signer: HardhatEthersSigner
+) {
+  await cash.connect(signer).claim();
+  await cash.connect(signer).setOperator(chamaAddress, FAR_FUTURE);
+}
+
+describe("Chama (V1)", function () {
+  let signers: {
+    deployer: HardhatEthersSigner;
+    alice: HardhatEthersSigner;
+    bob: HardhatEthersSigner;
+    carol: HardhatEthersSigner;
+    dan: HardhatEthersSigner;
+    eve: HardhatEthersSigner;
+  };
+
+  before(async function () {
+    const [deployer, alice, bob, carol, dan, eve] = await ethers.getSigners();
+    signers = { deployer, alice, bob, carol, dan, eve };
+  });
+
+  beforeEach(async function () {
+    if (!fhevm.isMock) {
+      console.warn("Skipping local test suite — not running on mock FHEVM");
+      this.skip();
+    }
+  });
+
+  describe("creation + recruitment", function () {
+    it("createGroup auto-joins the organizer as member 0", async function () {
+      const { chama, alice } = await deployFixture();
+      await chama
+        .connect(alice)
+        .createGroup("Family Savings", MEMBER_LIMIT, CONTRIBUTION, CYCLE_PERIOD);
+
+      const info = await chama.getGroupInfo(0);
+      expect(info.name).to.equal("Family Savings");
+      expect(info.organizer).to.equal(alice.address);
+      expect(info.memberLimit).to.equal(MEMBER_LIMIT);
+      expect(info.contributionAmount).to.equal(CONTRIBUTION);
+      expect(info.state).to.equal(BigInt(GroupState.Recruiting));
+      expect(info.memberCount).to.equal(1n);
+
+      const members = await chama.getMembers(0);
+      expect(members[0]).to.equal(alice.address);
+    });
+
+    it("rejects bad parameters at creation", async function () {
+      const { chama, alice } = await deployFixture();
+      await expect(
+        chama.connect(alice).createGroup("X", 1, CONTRIBUTION, CYCLE_PERIOD)
+      ).to.be.revertedWith("bad member limit");
+      await expect(
+        chama.connect(alice).createGroup("X", 21, CONTRIBUTION, CYCLE_PERIOD)
+      ).to.be.revertedWith("bad member limit");
+      await expect(
+        chama.connect(alice).createGroup("X", MEMBER_LIMIT, 0, CYCLE_PERIOD)
+      ).to.be.revertedWith("bad contribution");
+      await expect(
+        chama.connect(alice).createGroup("X", MEMBER_LIMIT, CONTRIBUTION, 0)
+      ).to.be.revertedWith("bad period");
+    });
+
+    it("members can join up to the limit, then joinGroup reverts", async function () {
+      const { chama, alice, bob, carol, dan, eve, frank } =
+        await deployFixture();
+      await chama
+        .connect(alice)
+        .createGroup("X", MEMBER_LIMIT, CONTRIBUTION, CYCLE_PERIOD);
+
+      await chama.connect(bob).joinGroup(0);
+      await chama.connect(carol).joinGroup(0);
+      await chama.connect(dan).joinGroup(0);
+      await chama.connect(eve).joinGroup(0);
+
+      const info = await chama.getGroupInfo(0);
+      expect(info.memberCount).to.equal(5n);
+
+      // 6th attempt fails — group is full.
+      await expect(chama.connect(frank).joinGroup(0)).to.be.revertedWith("full");
+    });
+
+    it("rejects duplicate joins", async function () {
+      const { chama, alice, bob } = await deployFixture();
+      await chama
+        .connect(alice)
+        .createGroup("X", MEMBER_LIMIT, CONTRIBUTION, CYCLE_PERIOD);
+      await chama.connect(bob).joinGroup(0);
+      await expect(chama.connect(bob).joinGroup(0)).to.be.revertedWith(
+        "already member"
+      );
+    });
+  });
+
+  describe("locking", function () {
+    it("only organizer can lock, only when full", async function () {
+      const { chama, alice, bob, carol, dan, eve } = await deployFixture();
+      await chama
+        .connect(alice)
+        .createGroup("X", MEMBER_LIMIT, CONTRIBUTION, CYCLE_PERIOD);
+
+      // Not full yet.
+      await expect(chama.connect(alice).lockGroup(0)).to.be.revertedWith(
+        "not full"
+      );
+
+      await chama.connect(bob).joinGroup(0);
+      await chama.connect(carol).joinGroup(0);
+      await chama.connect(dan).joinGroup(0);
+      await chama.connect(eve).joinGroup(0);
+
+      await expect(chama.connect(bob).lockGroup(0)).to.be.revertedWith(
+        "not organizer"
+      );
+
+      await chama.connect(alice).lockGroup(0);
+      const info = await chama.getGroupInfo(0);
+      expect(info.state).to.equal(BigInt(GroupState.Active));
+      expect(info.startTime).to.be.gt(0n);
+
+      const order = await chama.getRotationOrder(0);
+      // V1: sequential.
+      expect(order).to.deep.equal([0n, 1n, 2n, 3n, 4n]);
+    });
+  });
+
+  describe("contribute + claim — full happy path (5 cycles)", function () {
+    it("5 members each receive the pot exactly once across 5 cycles", async function () {
+      const ctx = await deployFixture();
+      const { chama, chamaAddress, cash, alice, bob, carol, dan, eve } = ctx;
+
+      // Setup: organizer creates, 4 more join, all fund + authorize.
+      await chama
+        .connect(alice)
+        .createGroup("Family", MEMBER_LIMIT, CONTRIBUTION, CYCLE_PERIOD);
+      await chama.connect(bob).joinGroup(0);
+      await chama.connect(carol).joinGroup(0);
+      await chama.connect(dan).joinGroup(0);
+      await chama.connect(eve).joinGroup(0);
+
+      const members = [alice, bob, carol, dan, eve];
+      for (const m of members) {
+        await fundAndAuthorize(cash, chamaAddress, m);
+      }
+
+      await chama.connect(alice).lockGroup(0);
+
+      // Run all 5 cycles. Each cycle: every member contributes; designated
+      // recipient claims.
+      for (let cycle = 0; cycle < MEMBER_LIMIT; cycle++) {
+        for (const m of members) {
+          await chama.connect(m).contribute(0);
+          expect(await chama.hasContributed(0, cycle, m.address)).to.be.true;
+        }
+
+        const recipient = members[cycle];
+        const balanceBefore = await cash.confidentialBalanceOf(recipient.address);
+        const balBefore = await fhevm.userDecryptEuint(
+          FhevmType.euint64,
+          balanceBefore,
+          await cash.getAddress(),
+          recipient
+        );
+
+        await chama.connect(recipient).claimPot(0);
+        expect(await chama.isPotClaimed(0, cycle)).to.be.true;
+
+        const balanceAfter = await cash.confidentialBalanceOf(recipient.address);
+        const balAfter = await fhevm.userDecryptEuint(
+          FhevmType.euint64,
+          balanceAfter,
+          await cash.getAddress(),
+          recipient
+        );
+
+        // balanceBefore was sampled AFTER the recipient's own contribution,
+        // so the delta from claim is the full pot.
+        const expectedGain = BigInt(MEMBER_LIMIT) * CONTRIBUTION;
+        expect(balAfter - balBefore).to.equal(expectedGain);
+      }
+
+      const info = await chama.getGroupInfo(0);
+      expect(info.state).to.equal(BigInt(GroupState.Complete));
+    });
+  });
+
+  describe("contribute / claim guards", function () {
+    async function activeFixture() {
+      const ctx = await deployFixture();
+      const { chama, chamaAddress, cash, alice, bob, carol, dan, eve } = ctx;
+      await chama
+        .connect(alice)
+        .createGroup("X", MEMBER_LIMIT, CONTRIBUTION, CYCLE_PERIOD);
+      await chama.connect(bob).joinGroup(0);
+      await chama.connect(carol).joinGroup(0);
+      await chama.connect(dan).joinGroup(0);
+      await chama.connect(eve).joinGroup(0);
+      for (const m of [alice, bob, carol, dan, eve]) {
+        await fundAndAuthorize(cash, chamaAddress, m);
+      }
+      await chama.connect(alice).lockGroup(0);
+      return ctx;
+    }
+
+    it("rejects contribute before lock", async function () {
+      const { chama, alice } = await deployFixture();
+      await chama
+        .connect(alice)
+        .createGroup("X", MEMBER_LIMIT, CONTRIBUTION, CYCLE_PERIOD);
+      await expect(chama.connect(alice).contribute(0)).to.be.revertedWith(
+        "not active"
+      );
+    });
+
+    it("rejects contribute by non-member", async function () {
+      const ctx = await activeFixture();
+      const { chama, frank } = ctx;
+      await expect(chama.connect(frank).contribute(0)).to.be.revertedWith(
+        "not member"
+      );
+    });
+
+    it("rejects double contribute in the same cycle", async function () {
+      const ctx = await activeFixture();
+      const { chama, alice } = ctx;
+      await chama.connect(alice).contribute(0);
+      await expect(chama.connect(alice).contribute(0)).to.be.revertedWith(
+        "already contributed"
+      );
+    });
+
+    it("rejects claim by non-recipient", async function () {
+      const ctx = await activeFixture();
+      const { chama, alice, bob, carol, dan, eve } = ctx;
+      for (const m of [alice, bob, carol, dan, eve]) {
+        await chama.connect(m).contribute(0);
+      }
+      // Cycle 0 recipient is alice (slot 0); bob can't claim.
+      await expect(chama.connect(bob).claimPot(0)).to.be.revertedWith(
+        "not recipient"
+      );
+    });
+
+    it("rejects claim before all members contributed", async function () {
+      const ctx = await activeFixture();
+      const { chama, alice, bob, carol, dan } = ctx;
+      // 4 of 5 contribute (eve is late).
+      for (const m of [alice, bob, carol, dan]) {
+        await chama.connect(m).contribute(0);
+      }
+      await expect(chama.connect(alice).claimPot(0)).to.be.revertedWith(
+        "cycle not complete"
+      );
+    });
+
+    it("rejects double claim of the same cycle", async function () {
+      const ctx = await activeFixture();
+      const { chama, alice, bob, carol, dan, eve } = ctx;
+      for (const m of [alice, bob, carol, dan, eve]) {
+        await chama.connect(m).contribute(0);
+      }
+      await chama.connect(alice).claimPot(0);
+      // After claim, currentCycleIndex advances — alice is no longer recipient.
+      // The first failure here is on the recipient check, not double-claim
+      // directly, but the invariant we care about (can't drain cycle 0 twice)
+      // holds either way.
+      await expect(chama.connect(alice).claimPot(0)).to.be.revertedWith(
+        "not recipient"
+      );
+    });
+  });
+
+  describe("recipient pot decryption", function () {
+    it("recipient can user-decrypt the running pot after each contribution", async function () {
+      const ctx = await deployFixture();
+      const { chama, chamaAddress, cash, alice, bob, carol, dan, eve } = ctx;
+      await chama
+        .connect(alice)
+        .createGroup("X", MEMBER_LIMIT, CONTRIBUTION, CYCLE_PERIOD);
+      await chama.connect(bob).joinGroup(0);
+      await chama.connect(carol).joinGroup(0);
+      await chama.connect(dan).joinGroup(0);
+      await chama.connect(eve).joinGroup(0);
+      for (const m of [alice, bob, carol, dan, eve]) {
+        await fundAndAuthorize(cash, chamaAddress, m);
+      }
+      await chama.connect(alice).lockGroup(0);
+
+      // Alice is cycle 0 recipient.
+      const members = [alice, bob, carol, dan, eve];
+      for (let i = 0; i < members.length; i++) {
+        await chama.connect(members[i]).contribute(0);
+        const handle = await chama.getPotHandle(0, 0);
+        const value = await fhevm.userDecryptEuint(
+          FhevmType.euint64,
+          handle,
+          await chama.getAddress(),
+          alice
+        );
+        expect(value).to.equal(BigInt(i + 1) * CONTRIBUTION);
+      }
+    });
+  });
+});

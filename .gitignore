@@ -1,0 +1,29 @@
+node_modules/
+.env
+.env.local
+.DS_Store
+*.log
+.claude/
+
+
+# Hardhat
+contracts/artifacts/
+contracts/cache/
+contracts/types/
+contracts/coverage/
+contracts/coverage.json
+contracts/fhevmTemp/
+contracts/deployments/localhost/
+contracts/deployments/hardhat/
+contracts/dist/
+
+# Next.js
+web/.next/
+web/out/
+web/build/
+web/.vercel/
+web/tsconfig.tsbuildinfo
+
+# IDE
+.idea/
+.vscode/

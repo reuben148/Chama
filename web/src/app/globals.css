@@ -1,0 +1,104 @@
+@import "tailwindcss";
+
+:root {
+  /* Surfaces — warm cream, banking-trust feel (Mercury / Wise / Nayms reference) */
+  --paper:         #FAF7F0;  /* page background */
+  --card:          #FFFFFF;  /* card / dialog surface */
+  --raised:        #F4EFE3;  /* hover, well, secondary surface */
+  --line:          #E5DFD0;  /* hairline dividers */
+  --line-strong:   #C9C0AA;  /* prominent borders */
+
+  /* Text — warm dark, never cold black */
+  --ink:           #1A1612;  /* primary */
+  --ink-muted:     #5C5247;  /* secondary text, meta */
+  --ink-dim:       #8A8073;  /* tertiary, subtle ornament */
+
+  /* Accents — emerald for privacy / trust, brass for editorial */
+  --emerald:       #0F7A4E;  /* primary action, "private" tags */
+  --emerald-deep:  #053A24;
+  --emerald-tint:  #E6F3ED;
+  --brass:         #B8893A;  /* editorial marks, cycle ornament */
+  --terracotta:    #C76B4B;  /* call-to-action accent */
+  --oxblood:       #A13838;  /* destructive / late state */
+
+  /* Radii */
+  --radius-sm:     4px;
+  --radius-md:     8px;
+  --radius-lg:     12px;
+  --radius-pill:   999px;
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-card: var(--card);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-dim: var(--ink-dim);
+
+  --color-emerald: var(--emerald);
+  --color-emerald-deep: var(--emerald-deep);
+  --color-emerald-tint: var(--emerald-tint);
+  --color-brass: var(--brass);
+  --color-terracotta: var(--terracotta);
+  --color-oxblood: var(--oxblood);
+
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --font-serif: "Fraunces", Georgia, "Times New Roman", serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", monospace;
+
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+  --radius-pill: var(--radius-pill);
+}
+
+* {
+  font-weight: 400;
+}
+
+.font-medium {
+  font-weight: 500;
+}
+
+.font-semibold {
+  font-weight: 600;
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Editorial flourish: subtle paper grain on the body for the "real-world ledger" feel. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background-image: radial-gradient(
+    rgba(26, 22, 18, 0.025) 1px,
+    transparent 1px
+  );
+  background-size: 3px 3px;
+}
+
+/* Typographic helpers */
+.serif {
+  font-family: var(--font-serif);
+  font-feature-settings: "ss01", "ss02";
+}
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.tracked {
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
