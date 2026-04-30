@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { Button } from "./Button";
 import { useWallet } from "./WalletContext";
+import { WalletMenu } from "./WalletMenu";
 import {
-  ArrowRightIcon,
   ChamaMark,
   CompassIcon,
   KeyIcon,
@@ -36,12 +36,7 @@ export function Navbar() {
         <div className="h-6 w-px bg-line" />
 
         {wallet ? (
-          <Link href="/dashboard">
-            <Button variant="secondary" className="h-10 px-6 text-[10px] font-bold uppercase tracking-widest">
-              Go to Console
-              <ArrowRightIcon className="size-3.5" />
-            </Button>
-          </Link>
+          <WalletMenu variant="navbar" align="right" />
         ) : (
           <Button
             onClick={connect}

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Contract } from "ethers";
 import { useWallet } from "@/components/WalletContext";
+import { useToast } from "@/components/Toast";
 import { Button } from "@/components/Button";
 import {
   Chama,
@@ -55,6 +56,7 @@ export default function ChamaPage({
   const { id } = use(params);
   const groupId = BigInt(id);
   const { wallet, connect, connecting } = useWallet();
+  const toast = useToast();
   const router = useRouter();
 
   const [group, setGroup] = useState<GroupInfo | null>(null);
@@ -112,15 +114,28 @@ export default function ChamaPage({
   const myPaidThisCycle = myIndex >= 0 && group.paidThisCycle[myIndex];
   const allPaidThisCycle = group.contributionsThisCycle === group.memberLimit;
 
-  // Logic functions remain identical to maintain protocol integrity
+  function errMsg(e: unknown, fallback: string): string {
+    return e instanceof Error ? e.message : fallback;
+  }
+
   async function ensureOperatorThen(action: () => Promise<void>) {
     if (opAuthorized === false) {
+      const id = toast.pending("Authorizing operator…", {
+        message: "Granting the protocol permission to move encrypted balances.",
+      });
       setPendingAction("authorize");
       try {
         await setOperator(wallet!.provider, OPERATOR_EXPIRY_SECONDS);
         setOpAuthorized(true);
+        toast.update(id, {
+          variant: "success",
+          title: "Operator authorized",
+          message: "FHE token transfers are now permissioned.",
+        });
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Authorization failed.");
+        const msg = errMsg(e, "Authorization failed.");
+        setError(msg);
+        toast.update(id, { variant: "error", title: "Authorization rejected", message: msg });
         setPendingAction(null);
         return;
       }
@@ -129,6 +144,7 @@ export default function ChamaPage({
   }
 
   async function doJoin() {
+    const id = toast.pending("Reserving slot…", { message: "Verifying your wallet against the formation registry." });
     setPendingAction("join");
     try {
       const signer = await wallet!.provider.getSigner();
@@ -136,11 +152,21 @@ export default function ChamaPage({
       const tx = await c.joinGroup(groupId);
       await tx.wait();
       await refresh();
-    } catch (e) { setError(e instanceof Error ? e.message : "Join failed."); }
-    finally { setPendingAction(null); }
+      toast.update(id, {
+        variant: "success",
+        title: "Slot reserved",
+        message: "You are now a verified participant in this circle.",
+        txHash: tx.hash,
+      });
+    } catch (e) {
+      const msg = errMsg(e, "Join failed.");
+      setError(msg);
+      toast.update(id, { variant: "error", title: "Join rejected", message: msg });
+    } finally { setPendingAction(null); }
   }
 
   async function doLock() {
+    const id = toast.pending("Sealing vault…", { message: "Drawing FHE entropy and freezing membership." });
     setPendingAction("lock");
     try {
       const signer = await wallet!.provider.getSigner();
@@ -148,11 +174,21 @@ export default function ChamaPage({
       const tx = await c.lockGroup(groupId);
       await tx.wait();
       await refresh();
-    } catch (e) { setError(e instanceof Error ? e.message : "Lock failed."); }
-    finally { setPendingAction(null); }
+      toast.update(id, {
+        variant: "success",
+        title: "Vault sealed",
+        message: "Encrypted entropy committed. Awaiting public reveal.",
+        txHash: tx.hash,
+      });
+    } catch (e) {
+      const msg = errMsg(e, "Lock failed.");
+      setError(msg);
+      toast.update(id, { variant: "error", title: "Seal rejected", message: msg });
+    } finally { setPendingAction(null); }
   }
 
   async function doReveal() {
+    const id = toast.pending("Decrypting entropy…", { message: "Computing Fisher–Yates permutation from the FHE seed." });
     setPendingAction("reveal");
     try {
       const reader = new Contract(Chama.address, Chama.abi, wallet!.provider);
@@ -167,12 +203,22 @@ export default function ChamaPage({
       const tx = await c.revealRotation(groupId, permutation, result.abiEncodedClearValues, result.decryptionProof);
       await tx.wait();
       await refresh();
-    } catch (e) { setError(e instanceof Error ? e.message : "Reveal failed."); }
-    finally { setPendingAction(null); }
+      toast.update(id, {
+        variant: "success",
+        title: "Rotation revealed",
+        message: "Permutation committed on-chain. Cycle 1 is live.",
+        txHash: tx.hash,
+      });
+    } catch (e) {
+      const msg = errMsg(e, "Reveal failed.");
+      setError(msg);
+      toast.update(id, { variant: "error", title: "Reveal failed", message: msg });
+    } finally { setPendingAction(null); }
   }
 
   async function doContribute() {
     await ensureOperatorThen(async () => {
+      const id = toast.pending("Pushing contribution…", { message: "Encrypting inflow and updating the cycle pot." });
       setPendingAction("contribute");
       try {
         const signer = await wallet!.provider.getSigner();
@@ -180,12 +226,22 @@ export default function ChamaPage({
         const tx = await c.contribute(groupId);
         await tx.wait();
         await refresh();
-      } catch (e) { setError(e instanceof Error ? e.message : "Inflow failed."); }
-      finally { setPendingAction(null); }
+        toast.update(id, {
+          variant: "success",
+          title: "Contribution sealed",
+          message: "Your inflow is aggregated under FHE — value remains private.",
+          txHash: tx.hash,
+        });
+      } catch (e) {
+        const msg = errMsg(e, "Inflow failed.");
+        setError(msg);
+        toast.update(id, { variant: "error", title: "Contribution rejected", message: msg });
+      } finally { setPendingAction(null); }
     });
   }
 
   async function doClaim() {
+    const id = toast.pending("Executing claim…", { message: "Settling the encrypted pot to your balance." });
     setPendingAction("claim");
     try {
       const signer = await wallet!.provider.getSigner();
@@ -193,11 +249,21 @@ export default function ChamaPage({
       const tx = await c.claimPot(groupId);
       await tx.wait();
       await refresh();
-    } catch (e) { setError(e instanceof Error ? e.message : "Settlement failed."); }
-    finally { setPendingAction(null); }
+      toast.update(id, {
+        variant: "success",
+        title: "Settlement complete",
+        message: "Pot transferred. Rotation advances to the next recipient.",
+        txHash: tx.hash,
+      });
+    } catch (e) {
+      const msg = errMsg(e, "Settlement failed.");
+      setError(msg);
+      toast.update(id, { variant: "error", title: "Claim rejected", message: msg });
+    } finally { setPendingAction(null); }
   }
 
   async function decryptPot() {
+    const id = toast.pending("Decrypting pot…", { message: "Establishing user-decrypt session with the relayer." });
     setPendingAction("decrypt");
     try {
       const c = new Contract(Chama.address, Chama.abi, wallet!.provider);
@@ -206,9 +272,18 @@ export default function ChamaPage({
       const session = await getOrCreateDecryptSession(instance, wallet!.provider, [Chama.address]);
       const result = await userDecryptHandles(instance, session, Chama.address, [handle]);
       const value = result[handle];
-      setPotCleartext(typeof value === "bigint" ? value : BigInt(value));
-    } catch (e) { setError(e instanceof Error ? e.message : "Decryption failed."); }
-    finally { setPendingAction(null); }
+      const cleartext = typeof value === "bigint" ? value : BigInt(value);
+      setPotCleartext(cleartext);
+      toast.update(id, {
+        variant: "success",
+        title: "Pot revealed",
+        message: `Authenticated value: ${formatChama(cleartext)} CHAMA`,
+      });
+    } catch (e) {
+      const msg = errMsg(e, "Decryption failed.");
+      setError(msg);
+      toast.update(id, { variant: "error", title: "Decryption failed", message: msg });
+    } finally { setPendingAction(null); }
   }
 
   return (

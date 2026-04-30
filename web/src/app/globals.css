@@ -151,3 +151,21 @@ body::after {
 ::-webkit-scrollbar-thumb {
   background: var(--line-strong);
 }
+
+/* Toast / HUD motion */
+@keyframes toast-enter {
+  0% { transform: translateX(24px); opacity: 0; filter: blur(2px); }
+  100% { transform: translateX(0); opacity: 1; filter: blur(0); }
+}
+@keyframes toast-exit {
+  0% { transform: translateX(0); opacity: 1; }
+  100% { transform: translateX(24px); opacity: 0; }
+}
+@keyframes scan-sweep {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+@keyframes hud-grid {
+  0%, 100% { opacity: 0.04; }
+  50% { opacity: 0.08; }
+}

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Contract } from "ethers";
 import { useWallet } from "@/components/WalletContext";
+import { useToast } from "@/components/Toast";
 import { Button } from "@/components/Button";
 import {
   Chama,
@@ -24,6 +25,7 @@ import type { ComponentType, SVGProps } from "react";
 
 export default function CreateChamaPage() {
   const { wallet, connect, connecting } = useWallet();
+  const toast = useToast();
   const router = useRouter();
 
   const [name, setName] = useState("");
@@ -48,6 +50,9 @@ export default function CreateChamaPage() {
     
     setSubmitting(true);
     setError(null);
+    const id = toast.pending("Initializing protocol…", {
+      message: "Committing immutable parameters to the FHE registry.",
+    });
     try {
       const signer = await wallet.provider.getSigner();
       const chama = new Contract(Chama.address, Chama.abi, signer);
@@ -65,9 +70,17 @@ export default function CreateChamaPage() {
         } catch {}
       }
       if (groupId === null) throw new Error("Initialization event not confirmed.");
+      toast.update(id, {
+        variant: "success",
+        title: "Vault initialized",
+        message: `Ref ${groupId.toString()} is now live in the registry.`,
+        txHash: tx.hash,
+      });
       router.push(`/chama/${groupId}`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Initialization failed.");
+      const msg = e instanceof Error ? e.message : "Initialization failed.";
+      setError(msg);
+      toast.update(id, { variant: "error", title: "Initialization failed", message: msg });
     } finally {
       setSubmitting(false);
     }

@@ -191,6 +191,34 @@ export function SparkIcon(props: IconProps) {
   );
 }
 
+export function PowerIcon(props: IconProps) {
+  return (
+    <svg {...baseProps} {...props}>
+      <path d="M12 3v9" />
+      <path d="M7.8 6.8a7 7 0 1 0 8.4 0" />
+    </svg>
+  );
+}
+
+export function SwitchIcon(props: IconProps) {
+  return (
+    <svg {...baseProps} {...props}>
+      <path d="M7 4l-4 4 4 4" />
+      <path d="M3 8h14a4 4 0 0 1 4 4" />
+      <path d="M17 20l4-4-4-4" />
+      <path d="M21 16H7a4 4 0 0 1-4-4" />
+    </svg>
+  );
+}
+
+export function ChevronDownIcon(props: IconProps) {
+  return (
+    <svg {...baseProps} {...props}>
+      <path d="M6 9l6 6 6-6" />
+    </svg>
+  );
+}
+
 export function ChamaMark(props: IconProps) {
   return (
     <svg {...baseProps} {...props} strokeWidth={1.2}>

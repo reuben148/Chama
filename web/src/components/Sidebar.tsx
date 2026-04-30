@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useWallet } from "./WalletContext";
 import { Button } from "./Button";
-import { shortAddress } from "@/lib/wallet";
+import { WalletMenu } from "./WalletMenu";
 import {
   ChamaMark,
   CompassIcon,
@@ -13,7 +13,6 @@ import {
   ShieldIcon,
   KeyIcon,
   NetworkIcon,
-  CheckIcon,
 } from "./Icons";
 import type { ComponentType, SVGProps } from "react";
 
@@ -68,15 +67,7 @@ export function Sidebar() {
         {wallet ? (
           <div className="px-3">
              <p className="metadata mb-3">Authentication</p>
-             <div className="flex items-center gap-3">
-                <div className="size-8 rounded-sm bg-gradient-to-br from-emerald/20 to-surface border border-line flex items-center justify-center">
-                  <CheckIcon className="size-3.5 text-emerald" />
-                </div>
-                <div className="flex flex-col">
-                   <span className="mono text-[11px] text-ivory">{shortAddress(wallet.address)}</span>
-                   <span className="text-[9px] text-emerald font-bold tracking-widest uppercase">Verified</span>
-                </div>
-             </div>
+             <WalletMenu variant="sidebar" align="left" />
           </div>
         ) : (
           <div className="px-2">
