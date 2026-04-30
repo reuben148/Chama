@@ -27,6 +27,7 @@ import {
   getOrCreateDecryptSession,
   userDecryptHandles,
 } from "@/lib/fhevm-session";
+import { fisherYatesFromSeed } from "@/lib/rotation";
 import { shortAddress } from "@/lib/wallet";
 import { formatDuration } from "@/lib/utils";
 
@@ -166,6 +167,49 @@ export default function ChamaPage({
     }
   }
 
+  async function doReveal() {
+    setPendingAction("reveal");
+    setError(null);
+    try {
+      const reader = new Contract(Chama.address, Chama.abi, wallet!.provider);
+      const seedHandle: string = await reader.getSeedHandle(groupId);
+
+      // Public-decrypt the FHE-drawn seed via the relayer.
+      const instance = await getFhevmInstance(window.ethereum!);
+      const result = (await instance.publicDecrypt([seedHandle])) as {
+        clearValues: Record<string, bigint | boolean>;
+        abiEncodedClearValues: string;
+        decryptionProof: string;
+      };
+      const raw = result.clearValues[seedHandle];
+      const seed =
+        typeof raw === "bigint"
+          ? raw
+          : typeof raw === "string"
+            ? BigInt(raw)
+            : BigInt(0);
+
+      const permutation = fisherYatesFromSeed(seed, group!.memberLimit);
+
+      const signer = await wallet!.provider.getSigner();
+      const c = new Contract(Chama.address, Chama.abi, signer);
+      const tx = await c.revealRotation(
+        groupId,
+        permutation,
+        result.abiEncodedClearValues,
+        result.decryptionProof
+      );
+      await tx.wait();
+      await refresh();
+    } catch (e) {
+      setError(
+        e instanceof Error ? e.message : "Failed to reveal rotation"
+      );
+    } finally {
+      setPendingAction(null);
+    }
+  }
+
   async function doContribute() {
     await ensureOperatorThen(async () => {
       setPendingAction("contribute");
@@ -297,6 +341,14 @@ export default function ChamaPage({
         />
       )}
 
+      {group.state === GroupState.Sealing && (
+        <SealingPanel
+          isMember={isMember}
+          pendingAction={pendingAction}
+          onReveal={doReveal}
+        />
+      )}
+
       {group.state === GroupState.Active && (
         <ActivePanel
           group={group}
@@ -418,6 +470,8 @@ function stateLabel(s: number): string {
   switch (s) {
     case GroupState.Recruiting:
       return "Recruiting members";
+    case GroupState.Sealing:
+      return "Drawing rotation order";
     case GroupState.Active:
       return "Active";
     case GroupState.Complete:
@@ -507,7 +561,7 @@ function RecruitingPanel({
             loading={pendingAction === "lock"}
             size="lg"
           >
-            Lock chama &amp; start cycle 1
+            Lock chama &amp; draw rotation
           </Button>
         )}
         {isMember && !isFull && (
@@ -518,6 +572,46 @@ function RecruitingPanel({
         {!isOrganizer && isFull && (
           <p className="text-ink-muted text-sm italic">
             Waiting for organizer to lock…
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function SealingPanel({
+  isMember,
+  pendingAction,
+  onReveal,
+}: {
+  isMember: boolean;
+  pendingAction: string | null;
+  onReveal: () => Promise<void>;
+}) {
+  return (
+    <div className="bg-card border border-line rounded-lg p-6">
+      <p className="tracked text-xs text-emerald mb-3">
+        ◆ Sealed — awaiting reveal
+      </p>
+      <h3 className="serif text-2xl mb-3">A random seed has been drawn.</h3>
+      <p className="text-ink-muted text-sm leading-relaxed mb-5">
+        The chama is locked and an{" "}
+        <span className="text-ink font-medium">FHE-random uint64 seed</span>{" "}
+        has been drawn on-chain — no one (not even the organizer) could
+        predict it. Reveal it now to compute the rotation order via Fisher-Yates;
+        the contract verifies the result before cycle 1 begins.
+      </p>
+      <div className="flex items-center gap-3">
+        <Button
+          onClick={onReveal}
+          loading={pendingAction === "reveal"}
+          size="lg"
+        >
+          Reveal rotation order
+        </Button>
+        {!isMember && (
+          <p className="text-xs text-ink-dim italic">
+            Anyone can submit the reveal — it just decodes a public seed.
           </p>
         )}
       </div>

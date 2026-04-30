@@ -28,9 +28,27 @@ export async function connectWallet(): Promise<WalletState> {
 
   const eth = window.ethereum;
   const provider = new BrowserProvider(eth);
-  const accounts = (await eth.request({
-    method: "eth_requestAccounts",
-  })) as string[];
+
+  // Force the account picker every time the user hits Connect — without this,
+  // MetaMask silently returns whichever account was last authorized for this
+  // dApp, which makes "switch accounts" impossible from our side.
+  let accounts: string[] = [];
+  try {
+    await eth.request({
+      method: "wallet_requestPermissions",
+      params: [{ eth_accounts: {} }],
+    });
+    accounts = (await eth.request({ method: "eth_accounts" })) as string[];
+  } catch (e) {
+    // Wallets that don't support wallet_requestPermissions (or user dismissed
+    // the picker) fall back to the standard request flow.
+    const code = (e as { code?: number })?.code;
+    if (code === 4001) throw new Error("Connection rejected.");
+    accounts = (await eth.request({
+      method: "eth_requestAccounts",
+    })) as string[];
+  }
+
   if (!accounts || accounts.length === 0) throw new Error("No account approved");
 
   const network = await provider.getNetwork();

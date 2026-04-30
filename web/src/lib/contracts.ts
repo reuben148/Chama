@@ -22,8 +22,9 @@ export const ChamaCash = {
 
 export const GroupState = {
   Recruiting: 0,
-  Active: 1,
-  Complete: 2,
+  Sealing: 1,
+  Active: 2,
+  Complete: 3,
 } as const;
 export type GroupStateValue = (typeof GroupState)[keyof typeof GroupState];
 

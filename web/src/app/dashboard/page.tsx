@@ -136,6 +136,11 @@ function GroupRow({ g, me }: { g: GroupInfo; me: string }) {
                 Recruiting · {g.memberCount}/{g.memberLimit}
               </span>
             )}
+            {g.state === GroupState.Sealing && (
+              <span className="text-xs tracked text-emerald">
+                Sealed · awaiting reveal
+              </span>
+            )}
             {g.state === GroupState.Active && (
               <>
                 <span className="text-xs tracked text-emerald">

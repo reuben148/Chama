@@ -50,6 +50,7 @@ export default function ExplorePage() {
   }, [wallet]);
 
   const recruiting = groups.filter((g) => g.state === GroupState.Recruiting);
+  const sealing = groups.filter((g) => g.state === GroupState.Sealing);
   const active = groups.filter((g) => g.state === GroupState.Active);
   const complete = groups.filter((g) => g.state === GroupState.Complete);
 
@@ -72,6 +73,14 @@ export default function ExplorePage() {
           recruiting.map((g) => <ExploreCard key={g.groupId.toString()} g={g} />)
         )}
       </Section>
+
+      {sealing.length > 0 && (
+        <Section title="Sealed" subtitle="FHE seed drawn — awaiting reveal">
+          {sealing.map((g) => (
+            <ExploreCard key={g.groupId.toString()} g={g} />
+          ))}
+        </Section>
+      )}
 
       <Section title="Active" subtitle="Cycles in progress">
         {active.length === 0 ? (
@@ -137,12 +146,15 @@ function ExploreCard({ g }: { g: GroupInfo }) {
               "text-[10px] tracked px-2 py-1 rounded-pill " +
               (g.state === GroupState.Recruiting
                 ? "bg-brass/15 text-brass"
-                : g.state === GroupState.Active
-                  ? "bg-emerald-tint text-emerald-deep"
-                  : "bg-line text-ink-muted")
+                : g.state === GroupState.Sealing
+                  ? "bg-emerald/15 text-emerald-deep"
+                  : g.state === GroupState.Active
+                    ? "bg-emerald-tint text-emerald-deep"
+                    : "bg-line text-ink-muted")
             }
           >
             {g.state === GroupState.Recruiting && `${slotsLeft} slot${slotsLeft === 1 ? "" : "s"}`}
+            {g.state === GroupState.Sealing && "Awaiting reveal"}
             {g.state === GroupState.Active && `Cycle ${g.currentCycleIndex + 1}/${g.memberLimit}`}
             {g.state === GroupState.Complete && "Complete"}
           </span>

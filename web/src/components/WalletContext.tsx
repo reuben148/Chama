@@ -22,6 +22,8 @@ type WalletCtx = {
 
 const Ctx = createContext<WalletCtx | null>(null);
 
+const DISCONNECT_FLAG = "chama.wallet.disconnected";
+
 export function WalletProvider({ children }: { children: React.ReactNode }) {
   const [wallet, setWallet] = useState<WalletState | null>(null);
   const [connecting, setConnecting] = useState(false);
@@ -33,6 +35,9 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     try {
       const w = await connectWallet();
       setWallet(w);
+      if (typeof window !== "undefined") {
+        localStorage.removeItem(DISCONNECT_FLAG);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to connect");
     } finally {
@@ -42,6 +47,10 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
 
   const disconnect = useCallback(() => {
     setWallet(null);
+    setError(null);
+    if (typeof window !== "undefined") {
+      localStorage.setItem(DISCONNECT_FLAG, "1");
+    }
   }, []);
 
   // Re-bind on account/chain change
@@ -77,9 +86,11 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     };
   }, [wallet]);
 
-  // Auto-reconnect if previously connected
+  // Auto-reconnect if previously connected — unless the user explicitly
+  // hit Disconnect. The flag is cleared on next manual `connect()`.
   useEffect(() => {
     if (typeof window === "undefined" || !window.ethereum) return;
+    if (localStorage.getItem(DISCONNECT_FLAG) === "1") return;
     (async () => {
       try {
         const accounts = (await window.ethereum!.request({
