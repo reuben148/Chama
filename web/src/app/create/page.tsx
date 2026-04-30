@@ -11,6 +11,16 @@ import {
   parseChama,
   formatChama,
 } from "@/lib/contracts";
+import {
+  ClockIcon,
+  CoinsIcon,
+  HashIcon,
+  PlusIcon,
+  SparkIcon,
+  UserIcon,
+  VaultIcon,
+} from "@/components/Icons";
+import type { ComponentType, SVGProps } from "react";
 
 export default function CreateChamaPage() {
   const { wallet, connect, connecting } = useWallet();
@@ -66,13 +76,17 @@ export default function CreateChamaPage() {
   return (
     <div className="max-w-4xl mx-auto py-24 px-12">
       <header className="mb-20">
+         <div className="flex items-center gap-3 mb-3">
+            <PlusIcon className="size-5 text-emerald" />
+            <span className="metadata text-emerald">Initialize</span>
+         </div>
          <h1 className="serif text-6xl text-ivory mb-2">Initialize Vault</h1>
          <p className="text-slate text-sm font-medium italic">Configure immutable protocol parameters for a new savings circle.</p>
       </header>
 
       <form onSubmit={handleSubmit} className="grid md:grid-cols-2 gap-16">
          <div className="space-y-12">
-            <TechnicalInput label="Protocol Identifier" hint="Public label for registry identification.">
+            <TechnicalInput label="Protocol Identifier" hint="Public label for registry identification." Icon={HashIcon}>
                <input
                  type="text"
                  value={name}
@@ -82,7 +96,7 @@ export default function CreateChamaPage() {
                />
             </TechnicalInput>
 
-            <TechnicalInput label="Collective Size" hint="Number of participants in the rotation (2-20).">
+            <TechnicalInput label="Collective Size" hint="Number of participants in the rotation (2-20)." Icon={UserIcon}>
                <input
                  type="number"
                  min={2}
@@ -93,7 +107,7 @@ export default function CreateChamaPage() {
                />
             </TechnicalInput>
 
-            <TechnicalInput label="Cycle Contribution" hint="Fixed inflow volume per participant per cycle.">
+            <TechnicalInput label="Cycle Contribution" hint="Fixed inflow volume per participant per cycle." Icon={CoinsIcon}>
                <div className="relative">
                   <input
                     type="text"
@@ -105,7 +119,7 @@ export default function CreateChamaPage() {
                </div>
             </TechnicalInput>
 
-            <TechnicalInput label="Temporal Window" hint="Frequency of rotation and settlement.">
+            <TechnicalInput label="Temporal Window" hint="Frequency of rotation and settlement." Icon={ClockIcon}>
                <div className="grid grid-cols-2 gap-2">
                   {CYCLE_PRESETS.map(p => (
                      <button
@@ -125,12 +139,16 @@ export default function CreateChamaPage() {
             {error && <div className="p-4 border border-ruby/30 bg-ruby/5 text-ruby mono text-[10px] uppercase">{error}</div>}
 
             <Button size="lg" className="w-full h-14 uppercase tracking-widest text-[10px] font-bold" loading={submitting}>
+               <SparkIcon className="size-3.5" />
                Initialize Protocol
             </Button>
          </div>
 
          <aside className="space-y-12 bg-void p-10 border border-line rounded-sm h-fit">
-            <p className="metadata text-[9px] mb-8">Expected Configuration Summary</p>
+            <div className="flex items-center gap-2 mb-8">
+               <VaultIcon className="size-3.5 text-emerald" />
+               <p className="metadata text-[9px]">Expected Configuration Summary</p>
+            </div>
             
             <div className="space-y-8">
                <SummaryItem label="Pot Inflow Target" value={formatChama(totalPot) + " CHAMA"} highlight />
@@ -150,11 +168,24 @@ export default function CreateChamaPage() {
   );
 }
 
-function TechnicalInput({ label, hint, children }: { label: string, hint: string, children: React.ReactNode }) {
+function TechnicalInput({
+  label,
+  hint,
+  Icon,
+  children,
+}: {
+  label: string;
+  hint: string;
+  Icon?: ComponentType<SVGProps<SVGSVGElement>>;
+  children: React.ReactNode;
+}) {
   return (
     <div className="space-y-4">
        <div className="flex flex-col">
-          <label className="metadata text-[9px] text-slate mb-1">{label}</label>
+          <label className="metadata text-[9px] text-slate mb-1 flex items-center gap-2">
+             {Icon && <Icon className="size-3 text-emerald" />}
+             {label}
+          </label>
           <span className="text-[10px] text-slate-dim italic">{hint}</span>
        </div>
        {children}

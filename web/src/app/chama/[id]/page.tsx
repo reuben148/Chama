@@ -29,6 +29,23 @@ import {
 import { fisherYatesFromSeed } from "@/lib/rotation";
 import { shortAddress } from "@/lib/wallet";
 import { formatDuration } from "@/lib/utils";
+import {
+  ArrowRightIcon,
+  CheckIcon,
+  ClockIcon,
+  CoinsIcon,
+  CycleIcon,
+  HashIcon,
+  LayersIcon,
+  LockIcon,
+  NetworkIcon,
+  ShieldIcon,
+  SparkIcon,
+  UserIcon,
+  VaultIcon,
+  ZapIcon,
+} from "@/components/Icons";
+import type { ComponentType, SVGProps } from "react";
 
 export default function ChamaPage({
   params,
@@ -79,7 +96,10 @@ export default function ChamaPage({
       <div className="p-16 max-w-2xl">
         <p className="serif text-3xl text-ivory mb-4">Vault Sync Failure</p>
         <p className="mono text-ruby text-[11px] mb-8 uppercase">{error}</p>
-        <Link href="/explore" className="metadata text-emerald hover:underline underline-offset-4">← Return to Registry</Link>
+        <Link href="/explore" className="metadata text-emerald hover:underline underline-offset-4 inline-flex items-center gap-2">
+          <ArrowRightIcon className="size-3 rotate-180" />
+          Return to Registry
+        </Link>
       </div>
     );
   }
@@ -196,17 +216,26 @@ export default function ChamaPage({
       <header className="flex flex-col md:flex-row md:items-end justify-between gap-12 border-b border-line pb-12">
         <div className="space-y-4">
            <div className="flex items-center gap-4">
-              <span className="metadata px-2 py-0.5 border border-line-strong rounded-sm">{stateLabel(group.state)}</span>
-              <span className="mono text-[10px] text-slate-dim">REF_ID: {groupId.toString()}</span>
+              <span className="metadata px-2 py-0.5 border border-line-strong rounded-sm inline-flex items-center gap-1.5">
+                 <StateIcon state={group.state} />
+                 {stateLabel(group.state)}
+              </span>
+              <span className="mono text-[10px] text-slate-dim inline-flex items-center gap-1">
+                 <HashIcon className="size-2.5" />
+                 {groupId.toString()}
+              </span>
            </div>
            <h1 className="serif text-6xl text-ivory leading-tight">{group.name}</h1>
-           <p className="metadata text-slate-dim">Protocol Master: <span className="mono text-slate">{shortAddress(group.organizer)}</span></p>
+           <p className="metadata text-slate-dim flex items-center gap-2">
+              <UserIcon className="size-3" />
+              Protocol Master: <span className="mono text-slate">{shortAddress(group.organizer)}</span>
+           </p>
         </div>
 
         <div className="grid grid-cols-3 gap-12 text-right">
-           <Metric label="Cycle Inflow" value={chamaToDisplay(group.contributionAmount)} />
-           <Metric label="Protocol Pot" value={chamaToDisplay(group.contributionAmount * BigInt(group.memberLimit))} />
-           <Metric label="Frequency" value={formatDuration(group.cyclePeriodSeconds)} />
+           <Metric label="Cycle Inflow" value={chamaToDisplay(group.contributionAmount)} Icon={CoinsIcon} />
+           <Metric label="Protocol Pot" value={chamaToDisplay(group.contributionAmount * BigInt(group.memberLimit))} Icon={VaultIcon} />
+           <Metric label="Frequency" value={formatDuration(group.cyclePeriodSeconds)} Icon={ClockIcon} />
         </div>
       </header>
 
@@ -214,40 +243,52 @@ export default function ChamaPage({
          {/* Operations Control */}
          <div className="lg:col-span-8 space-y-16">
             {group.state === GroupState.Recruiting && (
-               <ConsolePanel title="Formation Operations">
+               <ConsolePanel title="Formation Operations" Icon={UserIcon}>
                   <div className="space-y-8">
                      <p className="text-slate text-sm leading-relaxed italic">
-                        The circle is currently undergoing participant verification. {group.memberLimit - group.memberCount} slots 
+                        The circle is currently undergoing participant verification. {group.memberLimit - group.memberCount} slots
                         remain before the vault is sealed for rotation.
                      </p>
                      <div className="flex items-center gap-6">
                         {!isMember && group.memberCount < group.memberLimit && (
-                           <Button onClick={doJoin} loading={pendingAction === "join"} className="px-12 h-12 uppercase tracking-widest text-[10px]">Reserve Slot</Button>
+                           <Button onClick={doJoin} loading={pendingAction === "join"} className="px-12 h-12 uppercase tracking-widest text-[10px]">
+                              <UserIcon className="size-3.5" />
+                              Reserve Slot
+                           </Button>
                         )}
                         {isOrganizer && group.memberCount === group.memberLimit && (
-                           <Button onClick={doLock} loading={pendingAction === "lock"} className="px-12 h-12 uppercase tracking-widest text-[10px]">Seal Vault</Button>
+                           <Button onClick={doLock} loading={pendingAction === "lock"} className="px-12 h-12 uppercase tracking-widest text-[10px]">
+                              <LockIcon className="size-3.5" />
+                              Seal Vault
+                           </Button>
                         )}
-                        <span className="mono text-[11px] text-emerald font-bold">{group.memberCount} / {group.memberLimit} VERIFIED</span>
+                        <span className="mono text-[11px] text-emerald font-bold inline-flex items-center gap-2">
+                           <CheckIcon className="size-3" />
+                           {group.memberCount} / {group.memberLimit} VERIFIED
+                        </span>
                      </div>
                   </div>
                </ConsolePanel>
             )}
 
             {group.state === GroupState.Sealing && (
-               <ConsolePanel title="Entropy Operations">
+               <ConsolePanel title="Entropy Operations" Icon={SparkIcon}>
                   <div className="space-y-8">
                      <p className="text-slate text-sm leading-relaxed italic">
-                        Vault entropy drawn. Execute the public reveal to compute the Fisher-Yates permutation 
+                        Vault entropy drawn. Execute the public reveal to compute the Fisher-Yates permutation
                         and initialize the first contribution cycle.
                      </p>
-                     <Button onClick={doReveal} loading={pendingAction === "reveal"} className="px-12 h-12 uppercase tracking-widest text-[10px]">Execute Reveal</Button>
+                     <Button onClick={doReveal} loading={pendingAction === "reveal"} className="px-12 h-12 uppercase tracking-widest text-[10px]">
+                        <SparkIcon className="size-3.5" />
+                        Execute Reveal
+                     </Button>
                   </div>
                </ConsolePanel>
             )}
 
             {group.state === GroupState.Active && (
                <div className="space-y-16">
-                  <ConsolePanel title="Contribution Ledger">
+                  <ConsolePanel title="Contribution Ledger" Icon={LayersIcon}>
                      <div className="flex flex-col md:flex-row md:items-end justify-between gap-12">
                         <div className="space-y-6">
                            <div className="flex items-baseline gap-4">
@@ -260,26 +301,41 @@ export default function ChamaPage({
                         </div>
 
                         {!myPaidThisCycle ? (
-                           <Button onClick={doContribute} loading={pendingAction === "contribute" || pendingAction === "authorize"} className="px-12 h-12 uppercase tracking-widest text-[10px]">Push Contribution</Button>
+                           <Button onClick={doContribute} loading={pendingAction === "contribute" || pendingAction === "authorize"} className="px-12 h-12 uppercase tracking-widest text-[10px]">
+                              <CoinsIcon className="size-3.5" />
+                              Push Contribution
+                           </Button>
                         ) : (
-                           <span className="px-6 py-3 border border-emerald/20 bg-emerald/5 text-emerald text-[10px] font-bold uppercase tracking-widest rounded-sm">Verified</span>
+                           <span className="px-6 py-3 border border-emerald/20 bg-emerald/5 text-emerald text-[10px] font-bold uppercase tracking-widest rounded-sm inline-flex items-center gap-2">
+                              <CheckIcon className="size-3" />
+                              Verified
+                           </span>
                         )}
                      </div>
                   </ConsolePanel>
 
-                  <ConsolePanel title="Settlement Control" highlight={isRecipient}>
+                  <ConsolePanel title="Settlement Control" Icon={ZapIcon} highlight={isRecipient}>
                      {isRecipient ? (
                         <div className="space-y-10">
                            <div className="py-12 border border-line bg-surface/30 text-center rounded-sm">
-                              <p className="metadata mb-4">Authenticated Value</p>
+                              <p className="metadata mb-4 inline-flex items-center gap-2 justify-center">
+                                 <ShieldIcon className="size-3" />
+                                 Authenticated Value
+                              </p>
                               <div className="flex items-baseline justify-center gap-3">
                                  <span className="serif text-6xl text-ivory">{potCleartext !== null ? formatChama(potCleartext) : '---'}</span>
                                  <span className="mono text-xl text-slate">CHAMA</span>
                               </div>
                            </div>
                            <div className="flex gap-4">
-                              <Button variant="secondary" onClick={decryptPot} loading={pendingAction === "decrypt"} className="flex-1 h-12 uppercase tracking-widest text-[10px]">Sync Balance</Button>
-                              <Button onClick={doClaim} loading={pendingAction === "claim"} disabled={!allPaidThisCycle} className="flex-1 h-12 uppercase tracking-widest text-[10px]">Execute Claim</Button>
+                              <Button variant="secondary" onClick={decryptPot} loading={pendingAction === "decrypt"} className="flex-1 h-12 uppercase tracking-widest text-[10px]">
+                                 <ShieldIcon className="size-3.5" />
+                                 Sync Balance
+                              </Button>
+                              <Button onClick={doClaim} loading={pendingAction === "claim"} disabled={!allPaidThisCycle} className="flex-1 h-12 uppercase tracking-widest text-[10px]">
+                                 <ZapIcon className="size-3.5" />
+                                 Execute Claim
+                              </Button>
                            </div>
                         </div>
                      ) : (
@@ -298,7 +354,10 @@ export default function ChamaPage({
          <aside className="lg:col-span-4 space-y-12">
             <div className="border border-line rounded-sm overflow-hidden bg-void">
                <div className="px-6 py-4 bg-surface/30 border-b border-line flex items-center justify-between">
-                  <span className="metadata text-[9px]">Participant Registry</span>
+                  <span className="metadata text-[9px] inline-flex items-center gap-2">
+                     <UserIcon className="size-3" />
+                     Participant Registry
+                  </span>
                   <span className="mono text-[10px] text-slate-dim">N={group.memberLimit}</span>
                </div>
                <div className="divide-y divide-line">
@@ -325,13 +384,19 @@ export default function ChamaPage({
             </div>
 
             <div className="p-6 border border-line bg-void/50 rounded-sm">
-               <p className="metadata text-[9px] mb-4">Network Telemetry</p>
+               <p className="metadata text-[9px] mb-4 inline-flex items-center gap-2">
+                  <NetworkIcon className="size-3" />
+                  Network Telemetry
+               </p>
                <div className="space-y-4">
-                  <TelemetryItem label="Node Latency" value="12ms" />
-                  <TelemetryItem label="FHE Proof" value="Verified" />
+                  <TelemetryItem label="Node Latency" value="12ms" Icon={ZapIcon} />
+                  <TelemetryItem label="FHE Proof" value="Verified" Icon={ShieldIcon} />
                   {group.state === GroupState.Active && (
                      <div className="pt-4 border-t border-line">
-                        <p className="metadata text-[9px] mb-2">Cycle Expiry</p>
+                        <p className="metadata text-[9px] mb-2 inline-flex items-center gap-2">
+                           <ClockIcon className="size-3" />
+                           Cycle Expiry
+                        </p>
                         <p className="mono text-xl text-ivory">{formatDuration(Math.max(0, (group.startTime + (group.currentCycleIndex + 1) * group.cyclePeriodSeconds) - Math.floor(Date.now()/1000)))}</p>
                      </div>
                   )}
@@ -343,20 +408,44 @@ export default function ChamaPage({
   );
 }
 
-function Metric({ label, value }: { label: string, value: string }) {
+function Metric({
+  label,
+  value,
+  Icon,
+}: {
+  label: string;
+  value: string;
+  Icon?: ComponentType<SVGProps<SVGSVGElement>>;
+}) {
    return (
       <div className="flex flex-col">
-         <span className="metadata mb-1">{label}</span>
+         <span className="metadata mb-1 inline-flex items-center gap-1.5 justify-end">
+            {Icon && <Icon className="size-3" />}
+            {label}
+         </span>
          <span className="mono text-lg text-ivory">{value}</span>
       </div>
    );
 }
 
-function ConsolePanel({ title, children, highlight }: { title: string, children: React.ReactNode, highlight?: boolean }) {
+function ConsolePanel({
+  title,
+  children,
+  highlight,
+  Icon,
+}: {
+  title: string;
+  children: React.ReactNode;
+  highlight?: boolean;
+  Icon?: ComponentType<SVGProps<SVGSVGElement>>;
+}) {
    return (
       <div className={`border rounded-sm overflow-hidden ${highlight ? 'border-emerald/30 bg-emerald/[0.01]' : 'border-line bg-void'}`}>
          <div className="px-6 py-3 bg-surface/30 border-b border-line">
-            <span className="metadata text-[9px]">{title}</span>
+            <span className="metadata text-[9px] inline-flex items-center gap-2">
+               {Icon && <Icon className={`size-3 ${highlight ? 'text-emerald' : ''}`} />}
+               {title}
+            </span>
          </div>
          <div className="p-10">
             {children}
@@ -365,13 +454,32 @@ function ConsolePanel({ title, children, highlight }: { title: string, children:
    );
 }
 
-function TelemetryItem({ label, value }: { label: string, value: string }) {
+function TelemetryItem({
+  label,
+  value,
+  Icon,
+}: {
+  label: string;
+  value: string;
+  Icon?: ComponentType<SVGProps<SVGSVGElement>>;
+}) {
    return (
       <div className="flex items-center justify-between">
-         <span className="text-[10px] text-slate-dim font-medium">{label}</span>
+         <span className="text-[10px] text-slate-dim font-medium inline-flex items-center gap-2">
+            {Icon && <Icon className="size-3" />}
+            {label}
+         </span>
          <span className="mono text-[10px] text-slate">{value}</span>
       </div>
    );
+}
+
+function StateIcon({ state }: { state: number }) {
+  if (state === GroupState.Recruiting) return <UserIcon className="size-3" />;
+  if (state === GroupState.Sealing) return <LockIcon className="size-3" />;
+  if (state === GroupState.Active) return <CycleIcon className="size-3" />;
+  if (state === GroupState.Complete) return <CheckIcon className="size-3" />;
+  return null;
 }
 
 function stateLabel(s: number): string {

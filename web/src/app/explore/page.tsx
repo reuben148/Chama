@@ -6,6 +6,13 @@ import { useWallet } from "@/components/WalletContext";
 import { GroupState, chamaToDisplay } from "@/lib/contracts";
 import { fetchGroups, type GroupInfo } from "@/lib/chama-hooks";
 import { shortAddress } from "@/lib/wallet";
+import {
+  ArrowRightIcon,
+  CompassIcon,
+  HashIcon,
+  UserIcon,
+  ZapIcon,
+} from "@/components/Icons";
 
 export default function ExplorePage() {
   const { wallet } = useWallet();
@@ -31,6 +38,10 @@ export default function ExplorePage() {
   return (
     <div className="max-w-6xl mx-auto py-16 px-12">
       <header className="mb-16">
+        <div className="flex items-center gap-3 mb-3">
+          <CompassIcon className="size-5 text-emerald" />
+          <span className="metadata text-emerald">Registry</span>
+        </div>
         <h1 className="serif text-5xl text-ivory mb-2">Protocol Registry</h1>
         <p className="text-slate text-sm font-medium">Browse active vault formations across the FHE network.</p>
       </header>
@@ -65,13 +76,17 @@ export default function ExplorePage() {
                   <td className="px-6 py-5">
                     <div className="flex flex-col">
                        <span className="serif text-xl text-ivory group-hover:text-emerald transition-colors">{g.name}</span>
-                       <span className="mono text-[10px] text-slate-dim">REF: {g.groupId.toString()} · {shortAddress(g.organizer)}</span>
+                       <span className="mono text-[10px] text-slate-dim flex items-center gap-1">
+                          <HashIcon className="size-2.5" />
+                          {g.groupId.toString()} · {shortAddress(g.organizer)}
+                       </span>
                     </div>
                   </td>
                   <td className="px-6 py-5">
-                     <span className={`text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-sm border ${
+                     <span className={`inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-sm border ${
                         g.state === GroupState.Recruiting ? 'border-gold/30 text-gold bg-gold/5' : 'border-emerald/30 text-emerald bg-emerald/5'
                      }`}>
+                        {g.state === GroupState.Recruiting ? <UserIcon className="size-3" /> : <ZapIcon className="size-3" />}
                         {g.state === GroupState.Recruiting ? 'Formation' : 'Active'}
                      </span>
                   </td>
@@ -79,12 +94,16 @@ export default function ExplorePage() {
                      <span className="mono text-sm text-ivory">{chamaToDisplay(g.contributionAmount)}</span>
                   </td>
                   <td className="px-6 py-5 text-right">
-                     <span className="mono text-sm text-slate">{g.memberCount} / {g.memberLimit}</span>
+                     <span className="mono text-sm text-slate inline-flex items-center gap-1.5 justify-end">
+                        <UserIcon className="size-3 text-slate-dim" />
+                        {g.memberCount} / {g.memberLimit}
+                     </span>
                   </td>
                   <td className="px-6 py-5 text-right">
                     <Link href={`/chama/${g.groupId.toString()}`}>
-                       <button className="text-[10px] font-bold text-slate hover:text-emerald transition-colors uppercase tracking-widest">
-                          Enter Vault →
+                       <button className="text-[10px] font-bold text-slate hover:text-emerald transition-colors uppercase tracking-widest inline-flex items-center gap-1.5">
+                          Enter Vault
+                          <ArrowRightIcon className="size-3" />
                        </button>
                     </Link>
                   </td>

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Inter, Fraunces, JetBrains_Mono } from "next/font/google";
 import { Providers } from "@/components/Providers";
-import { Sidebar } from "@/components/Header";
+import { LayoutWrapper } from "@/components/LayoutWrapper";
 import "./globals.css";
 
 const sans = Inter({
@@ -35,12 +35,7 @@ export default function RootLayout({
     >
       <body className="bg-obsidian text-silver selection:bg-emerald/30 h-screen overflow-hidden">
         <Providers>
-          <div className="flex h-screen overflow-hidden">
-            <Sidebar />
-            <main className="flex-1 overflow-y-auto bg-obsidian">
-              {children}
-            </main>
-          </div>
+          <LayoutWrapper>{children}</LayoutWrapper>
         </Providers>
       </body>
     </html>
