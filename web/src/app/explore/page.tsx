@@ -2,20 +2,10 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Contract, JsonRpcProvider } from "ethers";
 import { useWallet } from "@/components/WalletContext";
-import {
-  Chama,
-  GroupState,
-  chamaToDisplay,
-} from "@/lib/contracts";
-import { fetchGroup, type GroupInfo } from "@/lib/chama-hooks";
+import { GroupState, chamaToDisplay } from "@/lib/contracts";
+import { fetchGroups, type GroupInfo } from "@/lib/chama-hooks";
 import { shortAddress } from "@/lib/wallet";
-import { formatDuration } from "@/lib/utils";
-
-const PUBLIC_RPC =
-  process.env.NEXT_PUBLIC_SEPOLIA_RPC ??
-  "https://ethereum-sepolia.publicnode.com";
 
 export default function ExplorePage() {
   const { wallet } = useWallet();
@@ -24,158 +14,91 @@ export default function ExplorePage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    (async () => {
+    async function load() {
+      if (!wallet) return;
       setLoading(true);
-      setError(null);
       try {
-        const provider = wallet?.provider ?? new JsonRpcProvider(PUBLIC_RPC);
-        const c = new Contract(Chama.address, Chama.abi, provider);
-        const total: bigint = await c.nextGroupId();
-        const all: GroupInfo[] = [];
-        for (let i = 0n; i < total; i++) {
-          try {
-            const g = await fetchGroup(provider, i);
-            all.push(g);
-          } catch {
-            /* skip */
-          }
-        }
-        setGroups(all);
+        setGroups(await fetchGroups(wallet.provider));
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Failed to load groups");
+        setError(e instanceof Error ? e.message : "Registry unavailable.");
       } finally {
         setLoading(false);
       }
-    })();
+    }
+    load();
   }, [wallet]);
 
-  const recruiting = groups.filter((g) => g.state === GroupState.Recruiting);
-  const sealing = groups.filter((g) => g.state === GroupState.Sealing);
-  const active = groups.filter((g) => g.state === GroupState.Active);
-  const complete = groups.filter((g) => g.state === GroupState.Complete);
-
   return (
-    <div className="max-w-5xl mx-auto px-6 py-12">
-      <p className="tracked text-xs text-emerald mb-2">◆ Public chamas</p>
-      <h1 className="serif text-4xl mb-3">Explore</h1>
-      <p className="text-ink-muted mb-10 text-sm max-w-xl">
-        Every chama on Sepolia. Join a recruiting circle to claim a slot, or
-        browse active groups to see how confidential rotation works.
-      </p>
+    <div className="max-w-6xl mx-auto py-16 px-12">
+      <header className="mb-16">
+        <h1 className="serif text-5xl text-ivory mb-2">Protocol Registry</h1>
+        <p className="text-slate text-sm font-medium">Browse active vault formations across the FHE network.</p>
+      </header>
 
-      {loading && <p className="text-ink-muted">Loading…</p>}
-      {error && <p className="text-oxblood text-sm">{error}</p>}
-
-      <Section title="Recruiting" subtitle="Open slots — first-come, first-serve">
-        {recruiting.length === 0 ? (
-          <Empty text="No chamas accepting members right now." />
-        ) : (
-          recruiting.map((g) => <ExploreCard key={g.groupId.toString()} g={g} />)
-        )}
-      </Section>
-
-      {sealing.length > 0 && (
-        <Section title="Sealed" subtitle="FHE seed drawn — awaiting reveal">
-          {sealing.map((g) => (
-            <ExploreCard key={g.groupId.toString()} g={g} />
+      {!wallet ? (
+        <div className="py-24 border border-line bg-void/50 text-center rounded-sm">
+          <p className="text-slate text-sm italic">Authorize wallet to access the registry.</p>
+        </div>
+      ) : loading ? (
+        <div className="space-y-px">
+          {[...Array(5)].map((_, i) => (
+             <div key={i} className="h-16 bg-void border border-line animate-pulse" />
           ))}
-        </Section>
-      )}
-
-      <Section title="Active" subtitle="Cycles in progress">
-        {active.length === 0 ? (
-          <Empty text="None active yet." />
-        ) : (
-          active.map((g) => <ExploreCard key={g.groupId.toString()} g={g} />)
-        )}
-      </Section>
-
-      {complete.length > 0 && (
-        <Section title="Completed" subtitle="Settled chamas">
-          {complete.map((g) => (
-            <ExploreCard key={g.groupId.toString()} g={g} />
-          ))}
-        </Section>
+        </div>
+      ) : error ? (
+        <div className="p-4 bg-ruby/5 border border-ruby/20 text-ruby mono text-[11px]">{error}</div>
+      ) : (
+        <div className="border border-line bg-void rounded-sm overflow-hidden">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="bg-surface/30 border-b border-line">
+                <th className="px-6 py-4 metadata">Identification</th>
+                <th className="px-6 py-4 metadata">Status</th>
+                <th className="px-6 py-4 metadata text-right">Cycle Inflow</th>
+                <th className="px-6 py-4 metadata text-right">Participants</th>
+                <th className="px-6 py-4 metadata text-right"></th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {groups.map((g) => (
+                <tr key={g.groupId.toString()} className="hover:bg-surface/50 transition-colors group">
+                  <td className="px-6 py-5">
+                    <div className="flex flex-col">
+                       <span className="serif text-xl text-ivory group-hover:text-emerald transition-colors">{g.name}</span>
+                       <span className="mono text-[10px] text-slate-dim">REF: {g.groupId.toString()} · {shortAddress(g.organizer)}</span>
+                    </div>
+                  </td>
+                  <td className="px-6 py-5">
+                     <span className={`text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-sm border ${
+                        g.state === GroupState.Recruiting ? 'border-gold/30 text-gold bg-gold/5' : 'border-emerald/30 text-emerald bg-emerald/5'
+                     }`}>
+                        {g.state === GroupState.Recruiting ? 'Formation' : 'Active'}
+                     </span>
+                  </td>
+                  <td className="px-6 py-5 text-right">
+                     <span className="mono text-sm text-ivory">{chamaToDisplay(g.contributionAmount)}</span>
+                  </td>
+                  <td className="px-6 py-5 text-right">
+                     <span className="mono text-sm text-slate">{g.memberCount} / {g.memberLimit}</span>
+                  </td>
+                  <td className="px-6 py-5 text-right">
+                    <Link href={`/chama/${g.groupId.toString()}`}>
+                       <button className="text-[10px] font-bold text-slate hover:text-emerald transition-colors uppercase tracking-widest">
+                          Enter Vault →
+                       </button>
+                    </Link>
+                  </td>
+                </tr>
+              ))}
+              {groups.length === 0 && (
+                 <tr>
+                    <td colSpan={5} className="py-20 text-center text-slate-dim italic text-sm">No vaults detected in the registry.</td>
+                 </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
-  );
-}
-
-function Section({
-  title,
-  subtitle,
-  children,
-}: {
-  title: string;
-  subtitle: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className="mb-12">
-      <div className="mb-4">
-        <h2 className="serif text-2xl">{title}</h2>
-        <p className="text-xs text-ink-muted">{subtitle}</p>
-      </div>
-      <div className="grid gap-3">{children}</div>
-    </section>
-  );
-}
-
-function Empty({ text }: { text: string }) {
-  return (
-    <p className="text-sm text-ink-dim italic py-6 text-center bg-card border border-line rounded-lg">
-      {text}
-    </p>
-  );
-}
-
-function ExploreCard({ g }: { g: GroupInfo }) {
-  const slotsLeft = g.memberLimit - g.memberCount;
-  return (
-    <Link href={`/chama/${g.groupId.toString()}`}>
-      <div className="bg-card border border-line rounded-lg p-5 hover:bg-raised transition-colors">
-        <div className="flex items-start justify-between mb-3">
-          <div>
-            <p className="serif text-xl mb-1">{g.name}</p>
-            <p className="text-xs text-ink-muted mono">
-              #{g.groupId.toString()} · by {shortAddress(g.organizer)}
-            </p>
-          </div>
-          <span
-            className={
-              "text-[10px] tracked px-2 py-1 rounded-pill " +
-              (g.state === GroupState.Recruiting
-                ? "bg-brass/15 text-brass"
-                : g.state === GroupState.Sealing
-                  ? "bg-emerald/15 text-emerald-deep"
-                  : g.state === GroupState.Active
-                    ? "bg-emerald-tint text-emerald-deep"
-                    : "bg-line text-ink-muted")
-            }
-          >
-            {g.state === GroupState.Recruiting && `${slotsLeft} slot${slotsLeft === 1 ? "" : "s"}`}
-            {g.state === GroupState.Sealing && "Awaiting reveal"}
-            {g.state === GroupState.Active && `Cycle ${g.currentCycleIndex + 1}/${g.memberLimit}`}
-            {g.state === GroupState.Complete && "Complete"}
-          </span>
-        </div>
-        <div className="flex items-center gap-6 text-sm">
-          <span>
-            <span className="text-ink-muted">Per cycle:</span>{" "}
-            <span className="mono">{chamaToDisplay(g.contributionAmount)}</span>
-          </span>
-          <span>
-            <span className="text-ink-muted">Pot:</span>{" "}
-            <span className="mono">
-              {chamaToDisplay(g.contributionAmount * BigInt(g.memberLimit))}
-            </span>
-          </span>
-          <span>
-            <span className="text-ink-muted">Period:</span>{" "}
-            <span className="mono">{formatDuration(g.cyclePeriodSeconds)}</span>
-          </span>
-        </div>
-      </div>
-    </Link>
   );
 }

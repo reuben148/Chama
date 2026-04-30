@@ -1,144 +1,62 @@
 import Link from "next/link";
+import { Button } from "@/components/Button";
 
 export default function HowItWorksPage() {
   return (
-    <div className="max-w-3xl mx-auto px-6 py-16">
-      <p className="tracked text-xs text-emerald mb-3">◆ Reference</p>
-      <h1 className="serif text-5xl mb-4 leading-tight">How Chama works</h1>
-      <p className="text-ink-muted text-lg leading-relaxed mb-12">
-        A rotating savings circle, made confidential.
-      </p>
+    <div className="max-w-4xl mx-auto py-24 px-12 space-y-32">
+      <header className="space-y-8">
+         <p className="metadata text-emerald">Technical Protocol</p>
+         <h1 className="serif text-7xl text-ivory leading-tight">The ROSCA <br /> Architecture</h1>
+         <p className="text-slate text-xl leading-relaxed italic max-w-2xl">
+            A digitized savings pact using Fully Homomorphic Encryption to preserve participant privacy 
+            while ensuring collective accountability.
+         </p>
+      </header>
 
-      <Section title="The savings circle">
-        <p>
-          A <strong>rotating savings and credit association</strong> — chama in
-          Swahili, susu in Ghana, tanda in Mexico, hui in China — is a savings
-          pact between a small group. Every cycle, every member contributes the
-          same amount. One member receives the full pot. Rotation continues
-          until everyone has received once.
-        </p>
-        <p>
-          It&rsquo;s a 4,000-year-old way to access lump-sum savings without
-          banks or interest. About <strong>$50 billion</strong> flows through
-          informal ROSCAs each year. The reason it works: the group, not a
-          bank, holds the trust.
-        </p>
-      </Section>
+      <div className="space-y-24">
+         <DocumentationStep 
+            num="01"
+            title="Circle Formation"
+            desc="Groups are initialized with fixed contribution amounts and rotation periods. Participants join by committing liquidity to the vault. Once the membership limit is met, the vault is sealed."
+         />
+         
+         <DocumentationStep 
+            num="02"
+            title="Encrypted Aggregation"
+            desc="FHE (Fully Homomorphic Encryption) allows the protocol to sum contributions without decrypting individual inflow values. This ensures that while the total pot is verified, individual income levels remain strictly private."
+         />
 
-      <Section title="Why on-chain?">
-        <p>
-          Real-world chamas are vulnerable to the &ldquo;treasurer runs off
-          with the pot&rdquo; risk. They also rely on manual coordination over
-          WhatsApp and paper. A smart contract automates the rules — but a
-          regular smart contract puts every contribution in plain view. That
-          breaks the social layer of a chama, where income visibility creates
-          shame and friction.
-        </p>
-      </Section>
+         <DocumentationStep 
+            num="03"
+            title="Randomized Rotation"
+            desc="Rotation order is determined via a secure entropy draw. Each cycle, a new recipient is assigned. Only the current recipient holds the key to decrypt and claim the aggregated pot for that cycle."
+         />
 
-      <Section title="Why FHE?">
-        <p>
-          Three things have to be simultaneously true for an on-chain chama to
-          work:
-        </p>
-        <ol className="list-decimal pl-5 space-y-2 marker:text-brass">
-          <li>
-            The contract must verify that each member contributed the right
-            amount.
-          </li>
-          <li>
-            Other members must <em>not</em> see individual contribution amounts.
-          </li>
-          <li>The pot total must be calculable so the recipient can claim it.</li>
-        </ol>
-        <p>
-          Zero-knowledge proofs handle (1) but can&rsquo;t aggregate across
-          members under encryption. Off-chain trust defeats the point. Public
-          ledger violates (2). <strong>Only Fully Homomorphic Encryption</strong>{" "}
-          gives you all three.
-        </p>
-      </Section>
-
-      <Section title="What stays encrypted">
-        <ul className="space-y-2">
-          <li>
-            <strong>Each member&rsquo;s individual contribution amount.</strong>{" "}
-            Stored on-chain as an <code className="mono text-xs">euint64</code>.
-          </li>
-          <li>
-            <strong>The running pot total.</strong> Aggregated under encryption
-            via <code className="mono text-xs">FHE.add</code>. Only that
-            cycle&rsquo;s recipient can decrypt it.
-          </li>
-          <li>
-            <strong>The pot transfer.</strong> Settled via{" "}
-            <code className="mono text-xs">confidentialTransfer</code> (ERC-7984).
-          </li>
-        </ul>
-      </Section>
-
-      <Section title="What stays public">
-        <ul className="space-y-2">
-          <li>Group name, member list, rotation order.</li>
-          <li>
-            Whether each member contributed in a given cycle (a boolean — but
-            not <em>how much</em>).
-          </li>
-          <li>State transitions: recruiting → active → complete.</li>
-        </ul>
-        <p className="text-sm">
-          This is by design. The privacy that matters in a real-world chama is
-          income confidentiality, not membership. Rotation is supposed to be
-          public — that&rsquo;s the whole accountability layer.
-        </p>
-      </Section>
-
-      <Section title="What V1 doesn't do (yet)">
-        <ul className="space-y-2">
-          <li>
-            Variable contribution amounts. V1 is fixed; V2 will add
-            income-weighted chamas.
-          </li>
-          <li>
-            Random rotation order. V1 is sequential (join order = receive
-            order); V2 will use encrypted randomness.
-          </li>
-          <li>
-            Default handling. If a member misses a contribution, V1 just shows
-            them as late and the cycle stalls. V2 adds collateralization or
-            slashing.
-          </li>
-        </ul>
-      </Section>
-
-      <div className="mt-16 bg-emerald-tint border border-emerald/20 rounded-lg p-8 text-center">
-        <p className="serif text-2xl text-emerald-deep mb-3">
-          Ready to start?
-        </p>
-        <Link
-          href="/create"
-          className="inline-block px-6 py-3 bg-emerald text-white rounded-md font-medium hover:bg-emerald-deep"
-        >
-          Create your first chama
-        </Link>
+         <DocumentationStep 
+            num="04"
+            title="Settlement"
+            desc="The recipient executes a claim, triggering a confidential transfer. The cycle advances, and the next inflow phase begins until the rotation is complete."
+         />
       </div>
+
+      <footer className="pt-24 border-t border-line flex items-center justify-between">
+         <p className="serif text-3xl text-ivory">Ready to begin?</p>
+         <Link href="/create">
+            <Button size="lg" className="h-14 px-12 text-[10px] font-bold uppercase tracking-widest">Initialize Vault</Button>
+         </Link>
+      </footer>
     </div>
   );
 }
 
-function Section({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
+function DocumentationStep({ num, title, desc }: { num: string, title: string, desc: string }) {
   return (
-    <section className="mb-12">
-      <h2 className="serif text-2xl mb-4">{title}</h2>
-      <div className="prose-sm text-ink-muted leading-relaxed space-y-4 [&_strong]:text-ink [&_strong]:font-semibold [&_em]:italic [&_em]:text-ink">
-        {children}
-      </div>
+    <section className="grid md:grid-cols-12 gap-12 group">
+       <span className="md:col-span-1 serif text-4xl text-slate-dim group-hover:text-emerald transition-colors duration-500">{num}</span>
+       <div className="md:col-span-11 space-y-6">
+          <h2 className="serif text-4xl text-ivory">{title}</h2>
+          <p className="text-slate text-lg leading-relaxed italic">{desc}</p>
+       </div>
     </section>
   );
 }

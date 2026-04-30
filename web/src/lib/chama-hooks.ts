@@ -129,6 +129,26 @@ export async function claimFaucet(provider: BrowserProvider): Promise<string> {
   return tx.hash;
 }
 
+export async function fetchGroups(
+  provider: ReadProvider
+): Promise<GroupInfo[]> {
+  const chama = new Contract(Chama.address, Chama.abi, provider);
+  const nextId: bigint = await chama.nextGroupId();
+  const count = Number(nextId);
+
+  const groups = await Promise.all(
+    Array.from({ length: count }).map(async (_, i) => {
+      try {
+        return await fetchGroup(provider, BigInt(i));
+      } catch {
+        return null;
+      }
+    })
+  );
+
+  return groups.filter((g): g is GroupInfo => g !== null);
+}
+
 export async function nextFaucetClaim(
   provider: BrowserProvider,
   user: string

@@ -17,11 +17,11 @@ const base =
 
 const variants: Record<Variant, string> = {
   primary:
-    "bg-emerald text-white hover:bg-emerald-deep active:bg-emerald-deep border border-emerald-deep/40",
+    "bg-emerald text-obsidian hover:bg-emerald/90 active:bg-emerald border border-emerald/50",
   secondary:
-    "bg-card text-ink border border-line-strong hover:bg-raised",
-  ghost: "text-ink-muted hover:text-ink hover:bg-raised",
-  danger: "bg-oxblood text-white hover:opacity-90",
+    "bg-charcoal text-ivory border border-line-strong hover:bg-surface",
+  ghost: "text-slate hover:text-ivory hover:bg-surface",
+  danger: "bg-ruby text-white hover:opacity-90",
 };
 
 const sizes: Record<Size, string> = {
