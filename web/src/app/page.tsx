@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Button } from "@/components/Button";
 import { ProtocolCycle } from "@/components/ProtocolCycle";
+import { CipherText } from "@/components/CipherText";
 import {
   ArrowRightIcon,
   CompassIcon,
@@ -22,7 +23,7 @@ export default function LandingPage() {
           
           <h1 className="serif text-[120px] text-ivory leading-[0.85] tracking-tighter">
             Social Capital, <br />
-            <span className="italic text-slate">Encrypted.</span>
+            <CipherText />
           </h1>
           
           <p className="text-slate text-2xl leading-relaxed max-w-2xl italic font-medium">
