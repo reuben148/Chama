@@ -172,6 +172,3 @@ Hackathon build for Zama Season 2. Build started 2026-04-26. Same team shipped C
 - [Zama Protocol docs](https://docs.zama.ai/protocol)
 - [OpenZeppelin Confidential Contracts](https://github.com/OpenZeppelin/openzeppelin-confidential-contracts)
 
-## License
-
-BSD-3-Clause-Clear
