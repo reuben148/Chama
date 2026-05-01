@@ -8,6 +8,7 @@ import { WalletMenu } from "./WalletMenu";
 import {
   ChamaMark,
   CompassIcon,
+  CycleIcon,
   VaultIcon,
   PlusIcon,
   ShieldIcon,
@@ -30,6 +31,7 @@ export function Sidebar() {
     { href: "/explore", label: "Registry", Icon: CompassIcon },
     { href: "/dashboard", label: "Your Vaults", Icon: VaultIcon },
     { href: "/create", label: "Initialize", Icon: PlusIcon },
+    { href: "/wrap", label: "USDC Bridge", Icon: CycleIcon },
     { href: "/how-it-works", label: "Protocol", Icon: ShieldIcon },
   ];
 

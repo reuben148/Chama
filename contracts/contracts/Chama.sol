@@ -11,11 +11,17 @@ import { ZamaEthereumConfig } from "@fhevm/solidity/config/ZamaConfig.sol";
 import { ERC7984 } from "@openzeppelin/confidential-contracts/token/ERC7984/ERC7984.sol";
 
 /// @title Chama — confidential rotating savings circle (ROSCA)
-/// @notice Each cycle, every member contributes a fixed amount in ChamaCash
-/// (ERC-7984). Contributions aggregate into an encrypted pot that is then
-/// transferred to the cycle's designated recipient via `confidentialTransfer`.
-/// The aggregation primitive is FHE-native so V2 can ship variable-amount
-/// chamas with no architectural changes.
+/// @notice Each cycle, every member contributes a fixed amount in the group's
+/// chosen ERC-7984 token. Contributions aggregate into an encrypted pot that
+/// is transferred to the cycle's designated recipient via
+/// `confidentialTransfer`. The aggregation primitive is FHE-native so V2 can
+/// ship variable-amount chamas with no architectural changes.
+///
+/// Pools may be denominated in any approved ERC-7984 token. The deployer
+/// configures the token allowlist at construction (e.g. ChamaCash and
+/// ChamaConfidentialUSDC); organizers pick one per pool at `createGroup`.
+/// The contract talks only to the ERC-7984 surface, so any approved token —
+/// native confidential token or stablecoin wrapper — works identically.
 ///
 /// V1 scope: 2..20 members, sequential rotation (join order = receive order),
 /// claim-driven cycle advancement, no slashing for late contributions.
@@ -32,6 +38,7 @@ contract Chama is ZamaEthereumConfig {
     struct Group {
         string name;
         address organizer;
+        address token;
         uint8 memberLimit;
         uint64 contributionAmount;
         uint32 cyclePeriodSeconds;
@@ -52,7 +59,9 @@ contract Chama is ZamaEthereumConfig {
         mapping(uint8 => bool) potClaimed;
     }
 
-    ERC7984 public immutable token;
+    /// @notice Tokens the contract will accept as pool denomination. Set at
+    /// construction; immutable thereafter.
+    mapping(address => bool) public approvedToken;
 
     mapping(uint256 => Group) private _groups;
     uint256 public nextGroupId;
@@ -63,6 +72,7 @@ contract Chama is ZamaEthereumConfig {
     event GroupCreated(
         uint256 indexed groupId,
         address indexed organizer,
+        address indexed token,
         string name,
         uint8 memberLimit,
         uint64 contributionAmount,
@@ -76,8 +86,11 @@ contract Chama is ZamaEthereumConfig {
     event PotClaimed(uint256 indexed groupId, address indexed recipient, uint8 cycle);
     event GroupComplete(uint256 indexed groupId);
 
-    constructor(ERC7984 token_) {
-        token = token_;
+    constructor(address[] memory tokens) {
+        for (uint256 i = 0; i < tokens.length; i++) {
+            require(tokens[i] != address(0), "zero token");
+            approvedToken[tokens[i]] = true;
+        }
     }
 
     // =========================================================================
@@ -85,12 +98,16 @@ contract Chama is ZamaEthereumConfig {
     // =========================================================================
 
     /// @notice Create a new chama. The organizer is auto-joined as member 0.
+    /// @param token ERC-7984 token the pool accepts. Must be in the approved
+    /// allowlist set at deploy. Pools cannot mix tokens; the choice is final.
     function createGroup(
+        address token,
         string calldata name,
         uint8 memberLimit,
         uint64 contributionAmount,
         uint32 cyclePeriodSeconds
     ) external returns (uint256 groupId) {
+        require(approvedToken[token], "token not approved");
         require(
             memberLimit >= MIN_MEMBERS && memberLimit <= MAX_MEMBERS,
             "bad member limit"
@@ -102,6 +119,7 @@ contract Chama is ZamaEthereumConfig {
         Group storage g = _groups[groupId];
         g.name = name;
         g.organizer = msg.sender;
+        g.token = token;
         g.memberLimit = memberLimit;
         g.contributionAmount = contributionAmount;
         g.cyclePeriodSeconds = cyclePeriodSeconds;
@@ -111,6 +129,7 @@ contract Chama is ZamaEthereumConfig {
         emit GroupCreated(
             groupId,
             msg.sender,
+            token,
             name,
             memberLimit,
             contributionAmount,
@@ -193,9 +212,9 @@ contract Chama is ZamaEthereumConfig {
     }
 
     /// @notice Contribute the fixed amount for the current cycle. Caller must
-    /// have authorized this contract as ERC-7984 operator on the chamacash
-    /// token. The amount is pulled via `confidentialTransferFrom` and added
-    /// into the encrypted pot for the cycle.
+    /// have authorized this contract as ERC-7984 operator on the pool's token.
+    /// The amount is pulled via `confidentialTransferFrom` and added into the
+    /// encrypted pot for the cycle.
     function contribute(uint256 groupId) external {
         Group storage g = _groups[groupId];
         require(g.state == State.Active, "not active");
@@ -210,10 +229,11 @@ contract Chama is ZamaEthereumConfig {
         // Wrap the fixed contribution amount as a ciphertext for the pull and
         // for the encrypted aggregate. The amount is public group config; the
         // encryption is the V2-ready primitive (variable-amount chamas).
+        ERC7984 t = ERC7984(g.token);
         euint64 amt = FHE.asEuint64(g.contributionAmount);
         FHE.allowThis(amt);
-        FHE.allowTransient(amt, address(token));
-        token.confidentialTransferFrom(msg.sender, address(this), amt);
+        FHE.allowTransient(amt, address(t));
+        t.confidentialTransferFrom(msg.sender, address(this), amt);
 
         // Aggregate into the encrypted pot for this cycle.
         if (g.contributionsThisCycle == 1) {
@@ -248,8 +268,9 @@ contract Chama is ZamaEthereumConfig {
 
         // Push pot to recipient. ERC-7984 grants the holder ACL on receipt so
         // the recipient can later user-decrypt their token balance.
-        FHE.allowTransient(g.potBalance[cycle], address(token));
-        token.confidentialTransfer(recipient, g.potBalance[cycle]);
+        ERC7984 t = ERC7984(g.token);
+        FHE.allowTransient(g.potBalance[cycle], address(t));
+        t.confidentialTransfer(recipient, g.potBalance[cycle]);
 
         emit PotClaimed(groupId, recipient, cycle);
 
@@ -295,6 +316,10 @@ contract Chama is ZamaEthereumConfig {
             g.state,
             g.members.length
         );
+    }
+
+    function getGroupToken(uint256 groupId) external view returns (address) {
+        return _groups[groupId].token;
     }
 
     function getMembers(uint256 groupId) external view returns (address[] memory) {

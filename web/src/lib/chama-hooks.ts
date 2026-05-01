@@ -6,7 +6,13 @@ import {
   type BrowserProvider,
   type JsonRpcProvider,
 } from "ethers";
-import { Chama, ChamaCash, GroupState } from "./contracts";
+import {
+  Chama,
+  ChamaCash,
+  ChamaUSDC,
+  GroupState,
+  USDC,
+} from "./contracts";
 
 type ReadProvider = BrowserProvider | JsonRpcProvider;
 
@@ -14,6 +20,7 @@ export type GroupInfo = {
   groupId: bigint;
   name: string;
   organizer: string;
+  token: string;
   memberLimit: number;
   contributionAmount: bigint;
   cyclePeriodSeconds: number;
@@ -35,6 +42,7 @@ export async function fetchGroup(
 ): Promise<GroupInfo> {
   const chama = new Contract(Chama.address, Chama.abi, provider);
   const info = await chama.getGroupInfo(groupId);
+  const token: string = await chama.getGroupToken(groupId);
   const members: string[] = await chama.getMembers(groupId);
   const rotationOrderRaw: bigint[] =
     info.state === BigInt(GroupState.Recruiting)
@@ -55,6 +63,7 @@ export async function fetchGroup(
     groupId,
     name: info.name,
     organizer: info.organizer,
+    token,
     memberLimit: Number(info.memberLimit),
     contributionAmount: BigInt(info.contributionAmount),
     cyclePeriodSeconds: Number(info.cyclePeriodSeconds),
@@ -98,29 +107,36 @@ export function useGroup(
   return { group, loading, error, refresh };
 }
 
+const ERC7984_OPERATOR_ABI = [
+  "function isOperator(address holder, address spender) view returns (bool)",
+  "function setOperator(address operator, uint48 until) external",
+];
+
 /// Returns true if the user already has the chama contract authorized as
-/// operator on the chamacash token.
+/// operator on the given ERC-7984 token.
 export async function isOperatorAuthorized(
   provider: BrowserProvider,
-  user: string
+  user: string,
+  tokenAddress: string = ChamaCash.address
 ): Promise<boolean> {
-  const cash = new Contract(ChamaCash.address, ChamaCash.abi, provider);
-  return await cash.isOperator(user, Chama.address);
+  const t = new Contract(tokenAddress, ERC7984_OPERATOR_ABI, provider);
+  return await t.isOperator(user, Chama.address);
 }
 
-/// Authorize the chama contract as ERC-7984 operator on the cash token.
+/// Authorize the chama contract as ERC-7984 operator on a given token.
 export async function setOperator(
   provider: BrowserProvider,
-  expirySeconds: number
+  expirySeconds: number,
+  tokenAddress: string = ChamaCash.address
 ): Promise<string> {
   const signer = await provider.getSigner();
-  const cash = new Contract(ChamaCash.address, ChamaCash.abi, signer);
-  const tx = await cash.setOperator(Chama.address, expirySeconds);
+  const t = new Contract(tokenAddress, ERC7984_OPERATOR_ABI, signer);
+  const tx = await t.setOperator(Chama.address, expirySeconds);
   await tx.wait();
   return tx.hash;
 }
 
-/// Claim from the public faucet. Reverts during cooldown.
+/// Claim from the public ChamaCash faucet. Reverts during cooldown.
 export async function claimFaucet(provider: BrowserProvider): Promise<string> {
   const signer = await provider.getSigner();
   const cash = new Contract(ChamaCash.address, ChamaCash.abi, signer);
@@ -155,4 +171,66 @@ export async function nextFaucetClaim(
 ): Promise<number> {
   const cash = new Contract(ChamaCash.address, ChamaCash.abi, provider);
   return Number(await cash.nextClaimAvailable(user));
+}
+
+// =============================================================================
+// USDC ↔ cUSDC wrap/unwrap helpers
+// =============================================================================
+
+const ERC20_ABI = [
+  "function balanceOf(address) view returns (uint256)",
+  "function allowance(address owner, address spender) view returns (uint256)",
+  "function approve(address spender, uint256 amount) returns (bool)",
+  "function mint(address to, uint256 amount)", // MockUSDC only — reverts on real USDC
+];
+
+export async function fetchUsdcBalance(
+  provider: ReadProvider,
+  user: string
+): Promise<bigint> {
+  const usdc = new Contract(USDC.address, ERC20_ABI, provider);
+  return BigInt(await usdc.balanceOf(user));
+}
+
+export async function fetchUsdcAllowance(
+  provider: ReadProvider,
+  owner: string
+): Promise<bigint> {
+  const usdc = new Contract(USDC.address, ERC20_ABI, provider);
+  return BigInt(await usdc.allowance(owner, ChamaUSDC.address));
+}
+
+export async function approveUsdcForWrap(
+  provider: BrowserProvider,
+  amount: bigint
+): Promise<string> {
+  const signer = await provider.getSigner();
+  const usdc = new Contract(USDC.address, ERC20_ABI, signer);
+  const tx = await usdc.approve(ChamaUSDC.address, amount);
+  await tx.wait();
+  return tx.hash;
+}
+
+export async function mintMockUsdc(
+  provider: BrowserProvider,
+  amount: bigint
+): Promise<string> {
+  const signer = await provider.getSigner();
+  const addr = await signer.getAddress();
+  const usdc = new Contract(USDC.address, ERC20_ABI, signer);
+  const tx = await usdc.mint(addr, amount);
+  await tx.wait();
+  return tx.hash;
+}
+
+export async function wrapUsdc(
+  provider: BrowserProvider,
+  amount: bigint
+): Promise<string> {
+  const signer = await provider.getSigner();
+  const addr = await signer.getAddress();
+  const cusdc = new Contract(ChamaUSDC.address, ChamaUSDC.abi, signer);
+  const tx = await cusdc.wrap(addr, amount);
+  await tx.wait();
+  return tx.hash;
 }

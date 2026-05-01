@@ -7,6 +7,10 @@ import {
   Chama__factory,
   ChamaCash,
   ChamaCash__factory,
+  ChamaConfidentialUSDC,
+  ChamaConfidentialUSDC__factory,
+  MockUSDC,
+  MockUSDC__factory,
 } from "../types";
 
 const CONTRIBUTION: bigint = 50_000_000n; // 50 CHAMA (6 decimals)
@@ -47,10 +51,25 @@ async function deployFixture() {
   const cash = (await cashFactory.deploy(deployer.address)) as ChamaCash;
   const cashAddress = await cash.getAddress();
 
+  const usdcFactory = (await ethers.getContractFactory(
+    "MockUSDC"
+  )) as MockUSDC__factory;
+  const usdc = (await usdcFactory.deploy()) as MockUSDC;
+  const usdcAddress = await usdc.getAddress();
+
+  const cusdcFactory = (await ethers.getContractFactory(
+    "ChamaConfidentialUSDC"
+  )) as ChamaConfidentialUSDC__factory;
+  const cusdc = (await cusdcFactory.deploy(usdcAddress)) as ChamaConfidentialUSDC;
+  const cusdcAddress = await cusdc.getAddress();
+
   const chamaFactory = (await ethers.getContractFactory(
     "Chama"
   )) as Chama__factory;
-  const chama = (await chamaFactory.deploy(cashAddress)) as Chama;
+  const chama = (await chamaFactory.deploy([
+    cashAddress,
+    cusdcAddress,
+  ])) as Chama;
   const chamaAddress = await chama.getAddress();
 
   return {
@@ -58,6 +77,10 @@ async function deployFixture() {
     chamaAddress,
     cash,
     cashAddress,
+    usdc,
+    usdcAddress,
+    cusdc,
+    cusdcAddress,
     deployer,
     alice,
     bob,
@@ -75,6 +98,23 @@ async function fundAndAuthorize(
 ) {
   await cash.connect(signer).claim();
   await cash.connect(signer).setOperator(chamaAddress, FAR_FUTURE);
+}
+
+async function fundCusdcAndAuthorize(
+  usdc: MockUSDC,
+  cusdc: ChamaConfidentialUSDC,
+  cusdcAddress: string,
+  chamaAddress: string,
+  signer: HardhatEthersSigner,
+  underlyingAmount: bigint
+) {
+  // Mint test USDC to the member, approve the wrapper to pull, wrap to cUSDC,
+  // and authorize Chama as ERC-7984 operator on the wrapper. After this, the
+  // member's confidential cUSDC balance is `underlyingAmount` (at rate 1).
+  await usdc.connect(signer).mint(signer.address, underlyingAmount);
+  await usdc.connect(signer).approve(cusdcAddress, underlyingAmount);
+  await cusdc.connect(signer).wrap(signer.address, underlyingAmount);
+  await cusdc.connect(signer).setOperator(chamaAddress, FAR_FUTURE);
 }
 
 /// Run the two-step lock: draws the FHE seed, decrypts it, computes the
@@ -133,10 +173,10 @@ describe("Chama (V1)", function () {
 
   describe("creation + recruitment", function () {
     it("createGroup auto-joins the organizer as member 0", async function () {
-      const { chama, alice } = await deployFixture();
+      const { chama, cashAddress, alice } = await deployFixture();
       await chama
         .connect(alice)
-        .createGroup("Family Savings", MEMBER_LIMIT, CONTRIBUTION, CYCLE_PERIOD);
+        .createGroup(cashAddress, "Family Savings", MEMBER_LIMIT, CONTRIBUTION, CYCLE_PERIOD);
 
       const info = await chama.getGroupInfo(0);
       expect(info.name).to.equal("Family Savings");
@@ -151,27 +191,27 @@ describe("Chama (V1)", function () {
     });
 
     it("rejects bad parameters at creation", async function () {
-      const { chama, alice } = await deployFixture();
+      const { chama, cashAddress, alice } = await deployFixture();
       await expect(
-        chama.connect(alice).createGroup("X", 1, CONTRIBUTION, CYCLE_PERIOD)
+        chama.connect(alice).createGroup(cashAddress, "X",1, CONTRIBUTION, CYCLE_PERIOD)
       ).to.be.revertedWith("bad member limit");
       await expect(
-        chama.connect(alice).createGroup("X", 21, CONTRIBUTION, CYCLE_PERIOD)
+        chama.connect(alice).createGroup(cashAddress, "X",21, CONTRIBUTION, CYCLE_PERIOD)
       ).to.be.revertedWith("bad member limit");
       await expect(
-        chama.connect(alice).createGroup("X", MEMBER_LIMIT, 0, CYCLE_PERIOD)
+        chama.connect(alice).createGroup(cashAddress, "X",MEMBER_LIMIT, 0, CYCLE_PERIOD)
       ).to.be.revertedWith("bad contribution");
       await expect(
-        chama.connect(alice).createGroup("X", MEMBER_LIMIT, CONTRIBUTION, 0)
+        chama.connect(alice).createGroup(cashAddress, "X",MEMBER_LIMIT, CONTRIBUTION, 0)
       ).to.be.revertedWith("bad period");
     });
 
     it("members can join up to the limit, then joinGroup reverts", async function () {
-      const { chama, alice, bob, carol, dan, eve, frank } =
+      const { chama, cashAddress, alice, bob, carol, dan, eve, frank } =
         await deployFixture();
       await chama
         .connect(alice)
-        .createGroup("X", MEMBER_LIMIT, CONTRIBUTION, CYCLE_PERIOD);
+        .createGroup(cashAddress, "X",MEMBER_LIMIT, CONTRIBUTION, CYCLE_PERIOD);
 
       await chama.connect(bob).joinGroup(0);
       await chama.connect(carol).joinGroup(0);
@@ -186,10 +226,10 @@ describe("Chama (V1)", function () {
     });
 
     it("rejects duplicate joins", async function () {
-      const { chama, alice, bob } = await deployFixture();
+      const { chama, cashAddress, alice, bob } = await deployFixture();
       await chama
         .connect(alice)
-        .createGroup("X", MEMBER_LIMIT, CONTRIBUTION, CYCLE_PERIOD);
+        .createGroup(cashAddress, "X",MEMBER_LIMIT, CONTRIBUTION, CYCLE_PERIOD);
       await chama.connect(bob).joinGroup(0);
       await expect(chama.connect(bob).joinGroup(0)).to.be.revertedWith(
         "already member"
@@ -199,10 +239,10 @@ describe("Chama (V1)", function () {
 
   describe("locking + sealing", function () {
     it("only organizer can lock, only when full; lock transitions to Sealing", async function () {
-      const { chama, alice, bob, carol, dan, eve } = await deployFixture();
+      const { chama, cashAddress, alice, bob, carol, dan, eve } = await deployFixture();
       await chama
         .connect(alice)
-        .createGroup("X", MEMBER_LIMIT, CONTRIBUTION, CYCLE_PERIOD);
+        .createGroup(cashAddress, "X",MEMBER_LIMIT, CONTRIBUTION, CYCLE_PERIOD);
 
       await expect(chama.connect(alice).lockGroup(0)).to.be.revertedWith(
         "not full"
@@ -232,10 +272,10 @@ describe("Chama (V1)", function () {
     });
 
     it("revealRotation transitions Sealing → Active and stores a valid permutation", async function () {
-      const { chama, alice, bob, carol, dan, eve } = await deployFixture();
+      const { chama, cashAddress, alice, bob, carol, dan, eve } = await deployFixture();
       await chama
         .connect(alice)
-        .createGroup("X", MEMBER_LIMIT, CONTRIBUTION, CYCLE_PERIOD);
+        .createGroup(cashAddress, "X",MEMBER_LIMIT, CONTRIBUTION, CYCLE_PERIOD);
       await chama.connect(bob).joinGroup(0);
       await chama.connect(carol).joinGroup(0);
       await chama.connect(dan).joinGroup(0);
@@ -262,10 +302,10 @@ describe("Chama (V1)", function () {
     });
 
     it("revealRotation rejects a wrong permutation", async function () {
-      const { chama, alice, bob, carol, dan, eve } = await deployFixture();
+      const { chama, cashAddress, alice, bob, carol, dan, eve } = await deployFixture();
       await chama
         .connect(alice)
-        .createGroup("X", MEMBER_LIMIT, CONTRIBUTION, CYCLE_PERIOD);
+        .createGroup(cashAddress, "X",MEMBER_LIMIT, CONTRIBUTION, CYCLE_PERIOD);
       await chama.connect(bob).joinGroup(0);
       await chama.connect(carol).joinGroup(0);
       await chama.connect(dan).joinGroup(0);
@@ -314,10 +354,10 @@ describe("Chama (V1)", function () {
     });
 
     it("rejects revealRotation outside Sealing state", async function () {
-      const { chama, alice } = await deployFixture();
+      const { chama, cashAddress, alice } = await deployFixture();
       await chama
         .connect(alice)
-        .createGroup("X", MEMBER_LIMIT, CONTRIBUTION, CYCLE_PERIOD);
+        .createGroup(cashAddress, "X",MEMBER_LIMIT, CONTRIBUTION, CYCLE_PERIOD);
       await expect(
         chama.connect(alice).revealRotation(0, [0, 1, 2, 3, 4], "0x", "0x")
       ).to.be.revertedWith("not sealing");
@@ -327,11 +367,11 @@ describe("Chama (V1)", function () {
   describe("contribute + claim — full happy path (5 cycles)", function () {
     it("each member receives the pot exactly once across 5 cycles, in random order", async function () {
       const ctx = await deployFixture();
-      const { chama, chamaAddress, cash, alice, bob, carol, dan, eve } = ctx;
+      const { chama, chamaAddress, cash, cashAddress, alice, bob, carol, dan, eve } = ctx;
 
       await chama
         .connect(alice)
-        .createGroup("Family", MEMBER_LIMIT, CONTRIBUTION, CYCLE_PERIOD);
+        .createGroup(cashAddress, "Family", MEMBER_LIMIT, CONTRIBUTION, CYCLE_PERIOD);
       await chama.connect(bob).joinGroup(0);
       await chama.connect(carol).joinGroup(0);
       await chama.connect(dan).joinGroup(0);
@@ -349,7 +389,6 @@ describe("Chama (V1)", function () {
         MEMBER_LIMIT
       );
 
-      const cashAddress = await cash.getAddress();
       const recipientsSeen = new Set<string>();
 
       for (let cycle = 0; cycle < MEMBER_LIMIT; cycle++) {
@@ -395,10 +434,10 @@ describe("Chama (V1)", function () {
   describe("contribute / claim guards", function () {
     async function activeFixture() {
       const ctx = await deployFixture();
-      const { chama, chamaAddress, cash, alice, bob, carol, dan, eve } = ctx;
+      const { chama, chamaAddress, cash, cashAddress, alice, bob, carol, dan, eve } = ctx;
       await chama
         .connect(alice)
-        .createGroup("X", MEMBER_LIMIT, CONTRIBUTION, CYCLE_PERIOD);
+        .createGroup(cashAddress, "X",MEMBER_LIMIT, CONTRIBUTION, CYCLE_PERIOD);
       await chama.connect(bob).joinGroup(0);
       await chama.connect(carol).joinGroup(0);
       await chama.connect(dan).joinGroup(0);
@@ -422,20 +461,20 @@ describe("Chama (V1)", function () {
     }
 
     it("rejects contribute before lock", async function () {
-      const { chama, alice } = await deployFixture();
+      const { chama, cashAddress, alice } = await deployFixture();
       await chama
         .connect(alice)
-        .createGroup("X", MEMBER_LIMIT, CONTRIBUTION, CYCLE_PERIOD);
+        .createGroup(cashAddress, "X",MEMBER_LIMIT, CONTRIBUTION, CYCLE_PERIOD);
       await expect(chama.connect(alice).contribute(0)).to.be.revertedWith(
         "not active"
       );
     });
 
     it("rejects contribute during Sealing", async function () {
-      const { chama, alice, bob, carol, dan, eve } = await deployFixture();
+      const { chama, cashAddress, alice, bob, carol, dan, eve } = await deployFixture();
       await chama
         .connect(alice)
-        .createGroup("X", MEMBER_LIMIT, CONTRIBUTION, CYCLE_PERIOD);
+        .createGroup(cashAddress, "X",MEMBER_LIMIT, CONTRIBUTION, CYCLE_PERIOD);
       await chama.connect(bob).joinGroup(0);
       await chama.connect(carol).joinGroup(0);
       await chama.connect(dan).joinGroup(0);
@@ -506,10 +545,10 @@ describe("Chama (V1)", function () {
   describe("recipient pot decryption", function () {
     it("recipient can user-decrypt the running pot after each contribution", async function () {
       const ctx = await deployFixture();
-      const { chama, chamaAddress, cash, alice, bob, carol, dan, eve } = ctx;
+      const { chama, chamaAddress, cash, cashAddress, alice, bob, carol, dan, eve } = ctx;
       await chama
         .connect(alice)
-        .createGroup("X", MEMBER_LIMIT, CONTRIBUTION, CYCLE_PERIOD);
+        .createGroup(cashAddress, "X",MEMBER_LIMIT, CONTRIBUTION, CYCLE_PERIOD);
       await chama.connect(bob).joinGroup(0);
       await chama.connect(carol).joinGroup(0);
       await chama.connect(dan).joinGroup(0);
@@ -540,6 +579,98 @@ describe("Chama (V1)", function () {
         );
         expect(value).to.equal(BigInt(i + 1) * CONTRIBUTION);
       }
+    });
+  });
+
+  describe("token allowlist", function () {
+    it("rejects createGroup with an unapproved token", async function () {
+      const { chama, alice } = await deployFixture();
+      // ZeroAddress is never registered.
+      await expect(
+        chama
+          .connect(alice)
+          .createGroup(
+            ethers.ZeroAddress,
+            "X",
+            MEMBER_LIMIT,
+            CONTRIBUTION,
+            CYCLE_PERIOD
+          )
+      ).to.be.revertedWith("token not approved");
+    });
+
+    it("createGroup records the chosen token and exposes it via getGroupToken", async function () {
+      const { chama, cashAddress, cusdcAddress, alice } = await deployFixture();
+
+      await chama
+        .connect(alice)
+        .createGroup(cashAddress, "Cash Pool", MEMBER_LIMIT, CONTRIBUTION, CYCLE_PERIOD);
+      await chama
+        .connect(alice)
+        .createGroup(cusdcAddress, "USDC Pool", MEMBER_LIMIT, CONTRIBUTION, CYCLE_PERIOD);
+
+      expect(await chama.getGroupToken(0)).to.equal(cashAddress);
+      expect(await chama.getGroupToken(1)).to.equal(cusdcAddress);
+    });
+  });
+
+  describe("USDC pool — full cycle through cUSDC wrapper", function () {
+    it("members wrap USDC, contribute via cUSDC, recipient claims an encrypted pot", async function () {
+      const ctx = await deployFixture();
+      const {
+        chama,
+        chamaAddress,
+        usdc,
+        cusdc,
+        cusdcAddress,
+        alice,
+        bob,
+        carol,
+        dan,
+        eve,
+      } = ctx;
+
+      await chama
+        .connect(alice)
+        .createGroup(cusdcAddress, "USDC Family", MEMBER_LIMIT, CONTRIBUTION, CYCLE_PERIOD);
+      await chama.connect(bob).joinGroup(0);
+      await chama.connect(carol).joinGroup(0);
+      await chama.connect(dan).joinGroup(0);
+      await chama.connect(eve).joinGroup(0);
+
+      const members = [alice, bob, carol, dan, eve];
+      const fundEach = CONTRIBUTION * BigInt(MEMBER_LIMIT);
+      for (const m of members) {
+        await fundCusdcAndAuthorize(usdc, cusdc, cusdcAddress, chamaAddress, m, fundEach);
+      }
+
+      const { permutation } = await lockAndReveal(chama, alice, 0, MEMBER_LIMIT);
+      const recipient = members[permutation[0]];
+
+      // Snapshot recipient's confidential cUSDC balance before claim.
+      const balBefore = await fhevm.userDecryptEuint(
+        FhevmType.euint64,
+        await cusdc.confidentialBalanceOf(recipient.address),
+        cusdcAddress,
+        recipient
+      );
+
+      for (const m of members) {
+        await chama.connect(m).contribute(0);
+      }
+      await chama.connect(recipient).claimPot(0);
+
+      const balAfter = await fhevm.userDecryptEuint(
+        FhevmType.euint64,
+        await cusdc.confidentialBalanceOf(recipient.address),
+        cusdcAddress,
+        recipient
+      );
+
+      // Recipient paid one CONTRIBUTION and received MEMBER_LIMIT * CONTRIBUTION.
+      const expectedGain = BigInt(MEMBER_LIMIT - 1) * CONTRIBUTION;
+      expect(balAfter - balBefore).to.equal(expectedGain);
+      expect(await chama.isPotClaimed(0, 0)).to.be.true;
     });
   });
 });

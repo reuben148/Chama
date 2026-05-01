@@ -7,6 +7,7 @@ const func: DeployFunction = async function (hre: HardhatRuntimeEnvironment) {
   const { deployer } = await hre.getNamedAccounts();
   const { deploy } = hre.deployments;
 
+  // 1. ChamaCash — native confidential ERC-7984 with faucet.
   const cash = await deploy("ChamaCash", {
     from: deployer,
     args: [deployer],
@@ -14,15 +15,46 @@ const func: DeployFunction = async function (hre: HardhatRuntimeEnvironment) {
   });
   console.log(`ChamaCash: ${cash.address}`);
 
+  // 2. Underlying USDC. On real networks we use the canonical USDC
+  //    deployment; on local chains we deploy MockUSDC because real USDC
+  //    doesn't exist on a fresh hardhat node.
+  //    Override with USDC_ADDRESS env var if needed (e.g. testing with a
+  //    custom token on Sepolia).
+  const network = hre.network.name;
+  const CANONICAL_USDC: Record<string, string> = {
+    sepolia: "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238", // Circle USDC (Sepolia)
+    mainnet: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", // Circle USDC (Ethereum)
+  };
+
+  let underlyingUsdc = process.env.USDC_ADDRESS ?? CANONICAL_USDC[network];
+  if (!underlyingUsdc) {
+    const mock = await deploy("MockUSDC", {
+      from: deployer,
+      args: [],
+      log: true,
+    });
+    console.log(`MockUSDC: ${mock.address}`);
+    underlyingUsdc = mock.address;
+  } else {
+    console.log(`Using ${network} USDC at ${underlyingUsdc}`);
+  }
+
+  // 3. Confidential wrapper around USDC.
+  const cUsdc = await deploy("ChamaConfidentialUSDC", {
+    from: deployer,
+    args: [underlyingUsdc],
+    log: true,
+  });
+  console.log(`ChamaConfidentialUSDC: ${cUsdc.address}`);
+
+  // 4. Chama with both confidential tokens registered as approved.
   const chama = await deploy("Chama", {
     from: deployer,
-    args: [cash.address],
+    args: [[cash.address, cUsdc.address]],
     log: true,
   });
   console.log(`Chama: ${chama.address}`);
 
-  // Write a .env.local for the web app so addresses are picked up automatically.
-  const network = hre.network.name;
   if (network === "sepolia" || network === "localhost") {
     const webEnvPath = path.resolve(__dirname, "..", "..", "web", ".env.local");
     const lines = [
@@ -30,6 +62,8 @@ const func: DeployFunction = async function (hre: HardhatRuntimeEnvironment) {
       `# Network: ${network}`,
       `NEXT_PUBLIC_CHAMA_ADDRESS=${chama.address}`,
       `NEXT_PUBLIC_CHAMA_CASH_ADDRESS=${cash.address}`,
+      `NEXT_PUBLIC_USDC_ADDRESS=${underlyingUsdc}`,
+      `NEXT_PUBLIC_CHAMA_USDC_ADDRESS=${cUsdc.address}`,
       "",
     ];
     fs.writeFileSync(webEnvPath, lines.join("\n"));

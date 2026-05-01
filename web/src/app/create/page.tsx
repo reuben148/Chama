@@ -9,14 +9,17 @@ import { Button } from "@/components/Button";
 import {
   Chama,
   CYCLE_PRESETS,
-  parseChama,
-  formatChama,
+  POOL_TOKENS,
+  parseUnits,
+  formatUnits,
+  type PoolToken,
 } from "@/lib/contracts";
 import {
   ClockIcon,
   CoinsIcon,
   HashIcon,
   PlusIcon,
+  ShieldIcon,
   SparkIcon,
   UserIcon,
   VaultIcon,
@@ -28,6 +31,7 @@ export default function CreateChamaPage() {
   const toast = useToast();
   const router = useRouter();
 
+  const [token, setToken] = useState<PoolToken>(POOL_TOKENS[0]);
   const [name, setName] = useState("");
   const [memberLimit, setMemberLimit] = useState(5);
   const [contributionInput, setContributionInput] = useState("50");
@@ -37,7 +41,7 @@ export default function CreateChamaPage() {
   const [error, setError] = useState<string | null>(null);
 
   const contributionUnits = (() => {
-    try { return parseChama(contributionInput || "0"); } 
+    try { return parseUnits(contributionInput || "0", token.decimals); }
     catch { return 0n; }
   })();
 
@@ -56,7 +60,7 @@ export default function CreateChamaPage() {
     try {
       const signer = await wallet.provider.getSigner();
       const chama = new Contract(Chama.address, Chama.abi, signer);
-      const tx = await chama.createGroup(name, memberLimit, contributionUnits, cycleSeconds);
+      const tx = await chama.createGroup(token.address, name, memberLimit, contributionUnits, cycleSeconds);
       const receipt = await tx.wait();
 
       let groupId: bigint | null = null;
@@ -99,6 +103,40 @@ export default function CreateChamaPage() {
 
       <form onSubmit={handleSubmit} className="grid md:grid-cols-2 gap-16">
          <div className="space-y-12">
+            <TechnicalInput
+               label="Pool Denomination"
+               hint="The token participants contribute and receive. Final once the vault is sealed."
+               Icon={ShieldIcon}
+            >
+               <div className="grid grid-cols-1 gap-2">
+                  {POOL_TOKENS.map((t) => {
+                     const active = t.address.toLowerCase() === token.address.toLowerCase();
+                     return (
+                        <button
+                          key={t.address}
+                          type="button"
+                          onClick={() => setToken(t)}
+                          className={`text-left p-4 border transition-all ${
+                            active
+                              ? "border-emerald bg-emerald/5"
+                              : "border-line hover:border-line-strong bg-void"
+                          }`}
+                        >
+                           <div className="flex items-baseline justify-between mb-1">
+                              <span className={`mono text-[13px] font-bold ${active ? "text-emerald" : "text-ivory"}`}>
+                                 {t.symbol}
+                              </span>
+                              <span className="metadata text-[8px]">{t.name}</span>
+                           </div>
+                           <p className="text-[10px] text-slate leading-relaxed italic">
+                              {t.description}
+                           </p>
+                        </button>
+                     );
+                  })}
+               </div>
+            </TechnicalInput>
+
             <TechnicalInput label="Protocol Identifier" hint="Public label for registry identification." Icon={HashIcon}>
                <input
                  type="text"
@@ -128,7 +166,7 @@ export default function CreateChamaPage() {
                     onChange={(e) => setContributionInput(e.target.value.replace(/[^\d.]/g, ""))}
                     className="w-full bg-void border border-line p-4 mono text-[13px] text-ivory focus:outline-none focus:border-emerald transition-colors"
                   />
-                  <span className="absolute right-4 top-1/2 -translate-y-1/2 metadata text-[9px] text-slate-dim">CHAMA</span>
+                  <span className="absolute right-4 top-1/2 -translate-y-1/2 metadata text-[9px] text-slate-dim">{token.symbol}</span>
                </div>
             </TechnicalInput>
 
@@ -164,7 +202,12 @@ export default function CreateChamaPage() {
             </div>
             
             <div className="space-y-8">
-               <SummaryItem label="Pot Inflow Target" value={formatChama(totalPot) + " CHAMA"} highlight />
+               <SummaryItem
+                  label="Pot Inflow Target"
+                  value={`${formatUnits(totalPot, token.decimals)} ${token.symbol}`}
+                  highlight
+               />
+               <SummaryItem label="Denomination" value={token.symbol} />
                <SummaryItem label="Participant Count" value={memberLimit.toString()} />
                <SummaryItem label="Cycle Frequency" value={CYCLE_PRESETS.find(p => p.seconds === cycleSeconds)?.label || 'Custom'} />
                <SummaryItem label="Protocol Type" value="Confidential ROSCA" />

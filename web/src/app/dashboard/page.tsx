@@ -3,7 +3,11 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useWallet } from "@/components/WalletContext";
-import { GroupState, chamaToDisplay } from "@/lib/contracts";
+import {
+  GroupState,
+  findPoolToken,
+  formatTokenAmount,
+} from "@/lib/contracts";
 import { fetchGroups, type GroupInfo } from "@/lib/chama-hooks";
 import {
   ArrowRightIcon,
@@ -38,7 +42,12 @@ export default function DashboardPage() {
   }, [wallet]);
 
   const activeCount = groups.filter(g => g.state === GroupState.Active).length;
-  const totalVolume = groups.reduce((acc, g) => acc + (g.contributionAmount * BigInt(g.memberLimit)), 0n);
+  // Aggregate exposure per token (different pools may use different denominations).
+  const exposureByToken = new Map<string, bigint>();
+  for (const g of groups) {
+    const key = g.token.toLowerCase();
+    exposureByToken.set(key, (exposureByToken.get(key) ?? 0n) + g.contributionAmount * BigInt(g.memberLimit));
+  }
 
   return (
     <div className="max-w-6xl mx-auto py-16 px-12">
@@ -48,13 +57,19 @@ export default function DashboardPage() {
            <p className="text-slate text-sm font-medium">Manage your active positions and protocol participation.</p>
         </div>
         <div className="flex gap-12 text-right">
-           <div>
-              <p className="metadata mb-1 flex items-center justify-end gap-2">
-                <CoinsIcon className="size-3" />
-                Exposure
-              </p>
-              <p className="mono text-2xl text-ivory">{chamaToDisplay(totalVolume)}</p>
-           </div>
+           {Array.from(exposureByToken.entries()).map(([addr, total]) => {
+              const t = findPoolToken(addr);
+              if (!t) return null;
+              return (
+                 <div key={addr}>
+                    <p className="metadata mb-1 flex items-center justify-end gap-2">
+                       <CoinsIcon className="size-3" />
+                       {t.symbol} Exposure
+                    </p>
+                    <p className="mono text-2xl text-ivory">{formatTokenAmount(total, t)}</p>
+                 </div>
+              );
+           })}
            <div>
               <p className="metadata mb-1 flex items-center justify-end gap-2">
                 <ZapIcon className="size-3" />

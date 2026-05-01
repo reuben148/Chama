@@ -11,8 +11,10 @@ import {
   Chama,
   GroupState,
   OPERATOR_EXPIRY_SECONDS,
-  chamaToDisplay,
-  formatChama,
+  findPoolToken,
+  formatTokenAmount,
+  formatUnits,
+  type PoolToken,
 } from "@/lib/contracts";
 import {
   fetchGroup,
@@ -73,7 +75,7 @@ export default function ChamaPage({
     try {
       const g = await fetchGroup(wallet.provider, groupId);
       setGroup(g);
-      const isOp = await isOperatorAuthorized(wallet.provider, wallet.address);
+      const isOp = await isOperatorAuthorized(wallet.provider, wallet.address, g.token);
       setOpAuthorized(isOp);
       const next = await nextFaucetClaim(wallet.provider, wallet.address);
       setFaucetReadyAt(next);
@@ -107,6 +109,9 @@ export default function ChamaPage({
   }
 
   const me = wallet.address.toLowerCase();
+  const poolToken: PoolToken | undefined = findPoolToken(group.token);
+  const tokenSymbol = poolToken?.symbol ?? "TOKEN";
+  const tokenDecimals = poolToken?.decimals ?? 6;
   const isMember = group.members.some(m => m.toLowerCase() === me);
   const isOrganizer = group.organizer.toLowerCase() === me;
   const isRecipient = group.state === GroupState.Active && group.currentRecipient.toLowerCase() === me;
@@ -125,7 +130,7 @@ export default function ChamaPage({
       });
       setPendingAction("authorize");
       try {
-        await setOperator(wallet!.provider, OPERATOR_EXPIRY_SECONDS);
+        await setOperator(wallet!.provider, OPERATOR_EXPIRY_SECONDS, group!.token);
         setOpAuthorized(true);
         toast.update(id, {
           variant: "success",
@@ -277,7 +282,7 @@ export default function ChamaPage({
       toast.update(id, {
         variant: "success",
         title: "Pot revealed",
-        message: `Authenticated value: ${formatChama(cleartext)} CHAMA`,
+        message: `Authenticated value: ${formatUnits(cleartext, tokenDecimals)} ${tokenSymbol}`,
       });
     } catch (e) {
       const msg = errMsg(e, "Decryption failed.");
@@ -290,7 +295,7 @@ export default function ChamaPage({
     <div className="max-w-6xl mx-auto py-16 px-12 space-y-16">
       <header className="flex flex-col md:flex-row md:items-end justify-between gap-12 border-b border-line pb-12">
         <div className="space-y-4">
-           <div className="flex items-center gap-4">
+           <div className="flex items-center gap-4 flex-wrap">
               <span className="metadata px-2 py-0.5 border border-line-strong rounded-sm inline-flex items-center gap-1.5">
                  <StateIcon state={group.state} />
                  {stateLabel(group.state)}
@@ -298,6 +303,10 @@ export default function ChamaPage({
               <span className="mono text-[10px] text-slate-dim inline-flex items-center gap-1">
                  <HashIcon className="size-2.5" />
                  {groupId.toString()}
+              </span>
+              <span className="text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 border border-emerald/30 text-emerald bg-emerald/5 rounded-sm inline-flex items-center gap-1.5">
+                 <CoinsIcon className="size-3" />
+                 {tokenSymbol}
               </span>
            </div>
            <h1 className="serif text-6xl text-ivory leading-tight">{group.name}</h1>
@@ -308,8 +317,16 @@ export default function ChamaPage({
         </div>
 
         <div className="grid grid-cols-3 gap-12 text-right">
-           <Metric label="Cycle Inflow" value={chamaToDisplay(group.contributionAmount)} Icon={CoinsIcon} />
-           <Metric label="Protocol Pot" value={chamaToDisplay(group.contributionAmount * BigInt(group.memberLimit))} Icon={VaultIcon} />
+           <Metric
+              label="Cycle Inflow"
+              value={poolToken ? formatTokenAmount(group.contributionAmount, poolToken) : group.contributionAmount.toString()}
+              Icon={CoinsIcon}
+           />
+           <Metric
+              label="Protocol Pot"
+              value={poolToken ? formatTokenAmount(group.contributionAmount * BigInt(group.memberLimit), poolToken) : ""}
+              Icon={VaultIcon}
+           />
            <Metric label="Frequency" value={formatDuration(group.cyclePeriodSeconds)} Icon={ClockIcon} />
         </div>
       </header>
@@ -398,8 +415,8 @@ export default function ChamaPage({
                                  Authenticated Value
                               </p>
                               <div className="flex items-baseline justify-center gap-3">
-                                 <span className="serif text-6xl text-ivory">{potCleartext !== null ? formatChama(potCleartext) : '---'}</span>
-                                 <span className="mono text-xl text-slate">CHAMA</span>
+                                 <span className="serif text-6xl text-ivory">{potCleartext !== null ? formatUnits(potCleartext, tokenDecimals) : '---'}</span>
+                                 <span className="mono text-xl text-slate">{tokenSymbol}</span>
                               </div>
                            </div>
                            <div className="flex gap-4">

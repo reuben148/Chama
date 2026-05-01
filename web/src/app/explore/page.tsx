@@ -3,7 +3,11 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useWallet } from "@/components/WalletContext";
-import { GroupState, chamaToDisplay } from "@/lib/contracts";
+import {
+  GroupState,
+  findPoolToken,
+  formatTokenAmount,
+} from "@/lib/contracts";
 import { fetchGroups, type GroupInfo } from "@/lib/chama-hooks";
 import { shortAddress } from "@/lib/wallet";
 import {
@@ -91,7 +95,14 @@ export default function ExplorePage() {
                      </span>
                   </td>
                   <td className="px-6 py-5 text-right">
-                     <span className="mono text-sm text-ivory">{chamaToDisplay(g.contributionAmount)}</span>
+                     {(() => {
+                        const t = findPoolToken(g.token);
+                        return (
+                           <span className="mono text-sm text-ivory">
+                              {t ? formatTokenAmount(g.contributionAmount, t) : g.contributionAmount.toString()}
+                           </span>
+                        );
+                     })()}
                   </td>
                   <td className="px-6 py-5 text-right">
                      <span className="mono text-sm text-slate inline-flex items-center gap-1.5 justify-end">
