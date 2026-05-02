@@ -1,26 +1,50 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useWallet } from "@/components/WalletContext";
+import { useToast } from "@/components/Toast";
 import {
+  ChamaUSDC,
   GroupState,
+  USDC,
   findPoolToken,
   formatTokenAmount,
+  formatUnits,
 } from "@/lib/contracts";
-import { fetchGroups, type GroupInfo } from "@/lib/chama-hooks";
+import {
+  fetchCusdcHandle,
+  fetchGroups,
+  fetchUsdcBalance,
+  type GroupInfo,
+} from "@/lib/chama-hooks";
+import { getFhevmInstance } from "@/lib/fhevm";
+import {
+  getOrCreateDecryptSession,
+  userDecryptHandles,
+} from "@/lib/fhevm-session";
 import {
   ArrowRightIcon,
   CheckIcon,
+  ClockIcon,
   CoinsIcon,
   HashIcon,
+  LayersIcon,
+  PlusIcon,
+  ShieldIcon,
   VaultIcon,
   ZapIcon,
 } from "@/components/Icons";
 
 export default function DashboardPage() {
   const { wallet } = useWallet();
+  const toast = useToast();
+
   const [groups, setGroups] = useState<GroupInfo[]>([]);
+  const [usdcBalance, setUsdcBalance] = useState<bigint | null>(null);
+  const [cusdcHandle, setCusdcHandle] = useState<string | null>(null);
+  const [cusdcCleartext, setCusdcCleartext] = useState<bigint | null>(null);
+  const [decrypting, setDecrypting] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -29,9 +53,18 @@ export default function DashboardPage() {
       if (!wallet) return;
       setLoading(true);
       try {
-        const all = await fetchGroups(wallet.provider);
         const me = wallet.address.toLowerCase();
+        const [all, usdc, cHandle] = await Promise.all([
+          fetchGroups(wallet.provider),
+          fetchUsdcBalance(wallet.provider, wallet.address).catch(() => null),
+          fetchCusdcHandle(wallet.provider, wallet.address).catch(() => null),
+        ]);
         setGroups(all.filter((g) => g.members.some((m) => m.toLowerCase() === me)));
+        setUsdcBalance(usdc);
+        setCusdcHandle(cHandle);
+        // If the handle changed (e.g. fresh wrap/transfer), the cached
+        // cleartext is stale.
+        setCusdcCleartext(null);
       } catch (e) {
         setError(e instanceof Error ? e.message : "Dashboard unavailable.");
       } finally {
@@ -41,48 +74,114 @@ export default function DashboardPage() {
     load();
   }, [wallet]);
 
-  const activeCount = groups.filter(g => g.state === GroupState.Active).length;
-  // Aggregate exposure per token (different pools may use different denominations).
-  const exposureByToken = new Map<string, bigint>();
-  for (const g of groups) {
-    const key = g.token.toLowerCase();
-    exposureByToken.set(key, (exposureByToken.get(key) ?? 0n) + g.contributionAmount * BigInt(g.memberLimit));
+  async function decryptCusdc() {
+    if (!wallet || !cusdcHandle || decrypting) return;
+    setDecrypting(true);
+    const id = toast.pending("Decrypting cUSDC balance…", {
+      message: "Establishing user-decrypt session with the relayer.",
+    });
+    try {
+      const instance = await getFhevmInstance(window.ethereum!);
+      const session = await getOrCreateDecryptSession(instance, wallet.provider, [
+        ChamaUSDC.address,
+      ]);
+      const result = await userDecryptHandles(instance, session, ChamaUSDC.address, [
+        cusdcHandle,
+      ]);
+      const value = result[cusdcHandle];
+      const cleartext = typeof value === "bigint" ? value : BigInt(value);
+      setCusdcCleartext(cleartext);
+      toast.update(id, {
+        variant: "success",
+        title: "cUSDC balance revealed",
+        message: `${formatUnits(cleartext, ChamaUSDC.decimals)} ${ChamaUSDC.symbol} held — visible only to you.`,
+      });
+    } catch (e) {
+      toast.update(id, {
+        variant: "error",
+        title: "Decryption failed",
+        message: e instanceof Error ? e.message : "Unknown error.",
+      });
+    } finally {
+      setDecrypting(false);
+    }
   }
+
+  const me = wallet?.address.toLowerCase() ?? "";
+  const kpis = computeKpis(groups, me);
 
   return (
     <div className="max-w-6xl mx-auto py-16 px-12">
-      <header className="mb-16 flex items-end justify-between">
-        <div>
-           <h1 className="serif text-5xl text-ivory mb-2">Vault Overview</h1>
-           <p className="text-slate text-sm font-medium">Manage your active positions and protocol participation.</p>
+      <header className="mb-16">
+        <div className="mb-10">
+          <h1 className="serif text-5xl text-ivory mb-2">Vault Overview</h1>
+          <p className="text-slate text-sm font-medium">Manage your active positions and protocol participation.</p>
         </div>
-        <div className="flex gap-12 text-right">
-           {Array.from(exposureByToken.entries()).map(([addr, total]) => {
-              const t = findPoolToken(addr);
-              if (!t) return null;
-              return (
-                 <div key={addr}>
-                    <p className="metadata mb-1 flex items-center justify-end gap-2">
-                       <CoinsIcon className="size-3" />
-                       {t.symbol} Exposure
-                    </p>
-                    <p className="mono text-2xl text-ivory">{formatTokenAmount(total, t)}</p>
-                 </div>
-              );
-           })}
-           <div>
-              <p className="metadata mb-1 flex items-center justify-end gap-2">
-                <ZapIcon className="size-3" />
-                Active
-              </p>
-              <p className="mono text-2xl text-emerald">{activeCount}</p>
-           </div>
+
+        <div className="space-y-px bg-line border border-line rounded-sm overflow-hidden">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-line">
+            <KpiCell
+              label="Pools Created"
+              icon={<PlusIcon className="size-3" />}
+              value={kpis.createdCount}
+            />
+            <KpiCell
+              label="Active"
+              icon={<ZapIcon className="size-3" />}
+              value={kpis.activeCount}
+              accent={kpis.activeCount > 0 ? "emerald" : undefined}
+            />
+            <KpiCell
+              label="Completed"
+              icon={<CheckIcon className="size-3" />}
+              value={kpis.completedCount}
+            />
+            <KpiCell
+              label="Next Payout"
+              icon={<ClockIcon className="size-3" />}
+              value={kpis.nextPayout?.label ?? "—"}
+              sublabel={kpis.nextPayout?.groupName}
+            />
+          </div>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-line">
+            <KpiCell
+              label="Exposure"
+              icon={<LayersIcon className="size-3" />}
+              value={renderTokenLine(kpis.exposureByToken) ?? "—"}
+            />
+            <KpiCell
+              label="Lifetime Earnings"
+              icon={<CoinsIcon className="size-3" />}
+              value={renderTokenLine(kpis.earningsByToken) ?? "—"}
+              accent={kpis.earningsByToken.size > 0 ? "emerald" : undefined}
+            />
+            <KpiCell
+              label="USDC · Public"
+              icon={<CoinsIcon className="size-3" />}
+              value={
+                usdcBalance === null
+                  ? "—"
+                  : `${formatUnits(usdcBalance, USDC.decimals)} ${USDC.symbol}`
+              }
+              sublabel="Visible to anyone"
+            />
+            <CusdcKpiCell
+              cleartext={cusdcCleartext}
+              hasHandle={!!cusdcHandle}
+              decrypting={decrypting}
+              onDecrypt={decryptCusdc}
+            />
+          </div>
         </div>
       </header>
 
       {!wallet ? (
         <div className="py-24 border border-line bg-void/50 text-center rounded-sm italic text-slate text-sm">
           Authorize wallet to view positions.
+        </div>
+      ) : error ? (
+        <div className="py-12 border border-ruby/30 bg-ruby/5 text-center rounded-sm text-ruby text-sm">
+          {error}
         </div>
       ) : loading ? (
         <div className="space-y-px">
@@ -119,6 +218,104 @@ export default function DashboardPage() {
         </div>
       )}
     </div>
+  );
+}
+
+function KpiCell({
+  label,
+  icon,
+  value,
+  sublabel,
+  accent,
+}: {
+  label: string;
+  icon: ReactNode;
+  value: ReactNode;
+  sublabel?: string;
+  accent?: "emerald";
+}) {
+  const valueClass = accent === "emerald" ? "text-emerald" : "text-ivory";
+  return (
+    <div className="bg-void px-5 py-5 flex flex-col gap-2 min-h-[88px]">
+      <p className="metadata flex items-center gap-2">
+        {icon}
+        {label}
+      </p>
+      <p className={`mono text-xl ${valueClass} leading-tight`}>{value}</p>
+      {sublabel && (
+        <p className="mono text-[10px] text-slate-dim truncate">{sublabel}</p>
+      )}
+    </div>
+  );
+}
+
+function CusdcKpiCell({
+  cleartext,
+  hasHandle,
+  decrypting,
+  onDecrypt,
+}: {
+  cleartext: bigint | null;
+  hasHandle: boolean;
+  decrypting: boolean;
+  onDecrypt: () => void;
+}) {
+  const revealed = cleartext !== null;
+  const interactive = hasHandle && !revealed;
+
+  return (
+    <button
+      type="button"
+      disabled={!interactive || decrypting}
+      onClick={onDecrypt}
+      className={`bg-void px-5 py-5 flex flex-col gap-2 min-h-[88px] text-left transition-colors ${
+        interactive
+          ? "hover:bg-surface/60 cursor-pointer"
+          : "cursor-default"
+      }`}
+    >
+      <p className="metadata flex items-center gap-2">
+        <ShieldIcon className="size-3" />
+        cUSDC · Encrypted
+      </p>
+      {revealed ? (
+        <p className="mono text-xl text-emerald leading-tight">
+          {formatUnits(cleartext, ChamaUSDC.decimals)} {ChamaUSDC.symbol}
+        </p>
+      ) : (
+        <p className="mono text-xl text-slate-dim leading-tight tracking-widest">
+          ●●●●●
+        </p>
+      )}
+      <p className="mono text-[10px] text-slate-dim truncate">
+        {revealed
+          ? "Visible only to you"
+          : decrypting
+            ? "Decrypting…"
+            : hasHandle
+              ? "Tap to decrypt"
+              : "No balance"}
+      </p>
+    </button>
+  );
+}
+
+function renderTokenLine(byToken: Map<string, bigint>): ReactNode | null {
+  if (byToken.size === 0) return null;
+  const entries = Array.from(byToken.entries())
+    .map(([addr, total]) => {
+      const t = findPoolToken(addr);
+      return t ? formatTokenAmount(total, t) : null;
+    })
+    .filter((v): v is string => v !== null);
+  if (entries.length === 0) return null;
+  if (entries.length === 1) return entries[0];
+  return (
+    <span className="flex flex-col gap-0.5">
+      {entries.map((line) => (
+        <span key={line} className="text-base">{line}</span>
+      ))}
+    </span>
   );
 }
 
@@ -182,4 +379,88 @@ function stateLabel(s: number): string {
     case GroupState.Complete: return "Settled";
     default: return "Unknown";
   }
+}
+
+// =============================================================================
+// KPI aggregation
+// =============================================================================
+
+type Kpis = {
+  activeCount: number;
+  createdCount: number;
+  completedCount: number;
+  nextPayout: { label: string; groupName: string } | null;
+  exposureByToken: Map<string, bigint>;
+  earningsByToken: Map<string, bigint>;
+};
+
+function computeKpis(groups: GroupInfo[], me: string): Kpis {
+  const exposureByToken = new Map<string, bigint>();
+  const earningsByToken = new Map<string, bigint>();
+  let activeCount = 0;
+  let createdCount = 0;
+  let completedCount = 0;
+  let bestNext: { cycles: number; groupName: string } | null = null;
+
+  for (const g of groups) {
+    const tokenKey = g.token.toLowerCase();
+    exposureByToken.set(
+      tokenKey,
+      (exposureByToken.get(tokenKey) ?? 0n) + g.contributionAmount * BigInt(g.memberLimit),
+    );
+
+    if (g.state === GroupState.Active) activeCount++;
+    if (g.state === GroupState.Complete) completedCount++;
+    if (g.organizer.toLowerCase() === me) createdCount++;
+
+    const myIdx = g.members.findIndex((m) => m.toLowerCase() === me);
+    if (myIdx < 0) continue;
+
+    // Earnings: settled cycles where my slot was the recipient.
+    // Active state implies cycles [0, currentCycleIndex) are claimed (contract
+    // advances only after claimPot). Complete implies all cycles claimed.
+    const settledCycles =
+      g.state === GroupState.Complete
+        ? g.memberLimit
+        : g.state === GroupState.Active
+          ? g.currentCycleIndex
+          : 0;
+    let receivedCycles = 0;
+    for (let c = 0; c < settledCycles; c++) {
+      if (g.rotationOrder[c] === myIdx) receivedCycles++;
+    }
+    if (receivedCycles > 0) {
+      const amount = BigInt(receivedCycles) * g.contributionAmount * BigInt(g.memberLimit);
+      earningsByToken.set(tokenKey, (earningsByToken.get(tokenKey) ?? 0n) + amount);
+    }
+
+    // Next payout: across active pools, find the soonest cycle that pays me.
+    if (g.state === GroupState.Active) {
+      for (let c = g.currentCycleIndex; c < g.memberLimit; c++) {
+        if (g.rotationOrder[c] === myIdx) {
+          const cyclesAway = c - g.currentCycleIndex;
+          if (!bestNext || cyclesAway < bestNext.cycles) {
+            bestNext = { cycles: cyclesAway, groupName: g.name };
+          }
+          break;
+        }
+      }
+    }
+  }
+
+  const nextPayout = bestNext
+    ? {
+        label: bestNext.cycles === 0 ? "this cycle" : `in ${bestNext.cycles} cycle${bestNext.cycles === 1 ? "" : "s"}`,
+        groupName: bestNext.groupName,
+      }
+    : null;
+
+  return {
+    activeCount,
+    createdCount,
+    completedCount,
+    nextPayout,
+    exposureByToken,
+    earningsByToken,
+  };
 }

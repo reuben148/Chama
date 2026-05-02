@@ -5,7 +5,6 @@ import { Button } from "./Button";
 import { useWallet } from "./WalletContext";
 import { WalletMenu } from "./WalletMenu";
 import {
-  ChamaMark,
   CompassIcon,
   KeyIcon,
   ShieldIcon,
@@ -17,7 +16,12 @@ export function Navbar() {
   return (
     <nav className="h-20 px-12 flex items-center justify-between border-b border-line bg-obsidian/50 backdrop-blur-md sticky top-0 z-50">
       <Link href="/" className="flex items-center gap-3 group">
-        <ChamaMark className="size-7 text-emerald" />
+        <div className="size-6 grid grid-cols-2 grid-rows-2">
+          <div className="bg-emerald" />
+          <div className="bg-emerald/60" />
+          <div className="bg-emerald/40" />
+          <div className="bg-emerald-dim" />
+        </div>
         <span className="serif text-xl text-ivory font-medium tracking-tight">Chama</span>
       </Link>
 

@@ -6,7 +6,6 @@ import { useWallet } from "./WalletContext";
 import { Button } from "./Button";
 import { WalletMenu } from "./WalletMenu";
 import {
-  ChamaMark,
   CompassIcon,
   CycleIcon,
   VaultIcon,
@@ -28,8 +27,8 @@ export function Sidebar() {
   const { wallet, connect, connecting } = useWallet();
 
   const links: NavLink[] = [
-    { href: "/explore", label: "Registry", Icon: CompassIcon },
-    { href: "/dashboard", label: "Your Vaults", Icon: VaultIcon },
+    { href: "/explore", label: "Vaults", Icon: CompassIcon },
+    { href: "/dashboard", label: "Dashboard", Icon: VaultIcon },
     { href: "/create", label: "Initialize", Icon: PlusIcon },
     { href: "/wrap", label: "USDC Bridge", Icon: CycleIcon },
     { href: "/how-it-works", label: "Protocol", Icon: ShieldIcon },
@@ -39,7 +38,12 @@ export function Sidebar() {
     <aside className="sidebar flex flex-col justify-between h-full border-r border-line bg-void">
       <div>
         <Link href="/" className="flex items-center gap-3 mb-16 group px-2">
-          <ChamaMark className="size-7 text-emerald" />
+          <div className="size-6 grid grid-cols-2 grid-rows-2">
+            <div className="bg-emerald" />
+            <div className="bg-emerald/60" />
+            <div className="bg-emerald/40" />
+            <div className="bg-emerald-dim" />
+          </div>
           <span className="serif text-xl text-ivory font-medium tracking-tight">Chama</span>
         </Link>
 

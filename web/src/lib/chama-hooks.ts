@@ -192,6 +192,17 @@ export async function fetchUsdcBalance(
   return BigInt(await usdc.balanceOf(user));
 }
 
+/// Read the encrypted cUSDC balance handle for a holder. The handle is a
+/// `bytes32` ciphertext reference — pass it through the relayer-sdk's
+/// `userDecrypt` flow to recover the cleartext value.
+export async function fetchCusdcHandle(
+  provider: ReadProvider,
+  user: string
+): Promise<string> {
+  const c = new Contract(ChamaUSDC.address, ChamaUSDC.abi, provider);
+  return await c.confidentialBalanceOf(user);
+}
+
 export async function fetchUsdcAllowance(
   provider: ReadProvider,
   owner: string
